@@ -2,7 +2,7 @@ import time, websocket
 from ssl import CERT_NONE
 from threading import Thread, Lock
 
-from lobby_watcher import ULC_Client
+from lobby_watcher import Lobby_Watcher
 
 regions = {"eu":"54.37.204.175", "na":"51.79.86.227", "asia":"51.79.251.73"}
 

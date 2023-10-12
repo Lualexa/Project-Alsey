@@ -3,7 +3,7 @@ from ssl import CERT_NONE
 from threading import Thread
 
 
-class ULC_Client:
+class Lobby_Watcher:
     def __init__(self, server:str):
         self.server = server
         self.connected = False
