@@ -1,16 +1,17 @@
-import websocket, time, argparse
+import websocket, time
 from threading import Thread, Lock
 from server_watcher import Server_Watcher, regions
 
 
+# Populate server watchers
+server_watchers = [Server_Watcher(reg) for reg in regions]
 
-def main(args):
-    # Populate server watchers
-    server_watchers = [Server_Watcher(reg) for reg in regions]
 
+def thread_controller():
     while True:
         for watcher in server_watchers:
             if not watcher.connected:
+                if watcher.thread: watcher.thread.join()
                 watcher.connect()
                 continue
             
@@ -19,8 +20,18 @@ def main(args):
         time.sleep(3)
 
 
+def safe_shutdown():
+    for watcher in server_watchers:
+        watcher.disconnect()
+        watcher.thread.join()
+
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-t", "--trace", help="Enable WS tracing", action="store_true")
-    main(parser.parse_args())
+    try: thread_controller()
+    except KeyboardInterrupt:
+        safe_shutdown()
+    except Exception as e:
+        safe_shutdown()
+        raise e
+
+    

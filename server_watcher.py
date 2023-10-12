@@ -24,14 +24,14 @@ class Server_Watcher:
         if self.connected == True:
             return False
 
-        self.__ws = websocket.WebSocketApp(f"wss://{server}:62203/",
+        self.__ws = websocket.WebSocketApp(f"wss://{self.server}:62203/",
             on_open=self.__on_open,
             on_message=self.__on_message,
             on_error=self.__on_error,
             on_close=self.__on_close)
 
         # Start thread
-        self.thread = Thread(target=self.__ws.run_forever, kwargs={sslopt:{"cert_reqs": CERT_NONE}}, daemon=True)
+        self.thread = Thread(target=self.__ws.run_forever, kwargs={"sslopt":{"cert_reqs": CERT_NONE}}, daemon=True)
         self.thread.start()
     
     # Create a new thread to join a lobby
@@ -42,7 +42,7 @@ class Server_Watcher:
         self.__ws.close()
     
     def send(self, pkt:str):
-        self.send(pkt)
+        self.__ws.send(pkt)
     
     # Propagate ping to each lobby WS
     def ping(self):
@@ -71,6 +71,7 @@ class Server_Watcher:
     def __on_message(self, ws, pkt:str):
         with self.__lock:
             self.pkt_buffer = pkt
+        print(self.region.upper()+ ": " + pkt)
 
     def __on_error(self, ws, err):
         raise err
@@ -78,8 +79,16 @@ class Server_Watcher:
     def __on_open(self, ws):
         with self.__lock:
             self.connected = True
+        print(f" {self.region.upper()} Connected ".center(100, "="))
 
     def __on_close(self, ws, code, msg):
         with self.__lock:
             self.connected = False
+
+        # Safely disconnect all lobbies
+        for client in self.lobbies:
+            client.disconnect()
+            client.thread.join()
+
+        print(f" {self.region.upper()} Disconnected ".center(100, "="))
         exit(0)
