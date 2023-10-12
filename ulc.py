@@ -1,33 +1,22 @@
 import websocket, time, argparse
 from threading import Thread, Lock
+from server_watcher import Server_Watcher, regions
 
-
-regions = {"eu":"54.37.204.175", "na":"51.79.86.227", "asia":"51.79.251.73"}
-master_threads = []
-lobby_threads = []
 
 
 def main(args):
-    # Run server watchers and run a while loop to check if they are connected
-    pass
-    
+    # Populate server watchers
+    server_watchers = [Server_Watcher(reg) for reg in regions]
 
-
-
-
-
-# Master keep alive thread - Keeps every websocket alive
-def master_keep_alive(ws):
     while True:
+        for watcher in server_watchers:
+            if not watcher.connected:
+                watcher.connect()
+                continue
+            
+            # Ping the watcher and all of its servants
+            watcher.ping()
         time.sleep(3)
-        try:
-            # Ping every single websocket
-            pass
-        except websocket._exceptions.WebSocketConnectionClosedException:
-            break
-    exit(0)
-
-
 
 
 

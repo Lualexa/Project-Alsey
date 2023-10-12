@@ -4,9 +4,8 @@ from threading import Thread
 
 
 class ULC_Client:
-    def __init__(self, server:str, debug:bool):
+    def __init__(self, server:str):
         self.server = server
-        self.debug = debug
         self.connected = False
         self.thread = None
 
@@ -18,7 +17,6 @@ class ULC_Client:
         if self.connected == True:
             return False
 
-        if self.debug: self.__ws.enableTrace()
         self.__ws = websocket.WebSocketApp(f"wss://{server}:62203/",
             on_open=self.__on_open,
             on_message=self.__on_message,
