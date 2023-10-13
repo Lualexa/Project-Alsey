@@ -2,16 +2,19 @@ import time, websocket
 from ssl import CERT_NONE
 from threading import Thread, Lock
 
-from lobby_watcher import Lobby_Watcher
 
-regions = {"eu":"54.37.204.175", "na":"51.79.86.227", "asia":"51.79.251.73"}
+servers = {"eu":"54.37.204.175", "na":"51.79.86.227", "asia":"51.79.251.73"}
+def init_watchers(): return [Server_Watcher(region) for region in servers]
 
+
+# =====================================================================================
+#    [Master] Server Watcher - Creates lobby watchers to watch a server's lobbies
+# =====================================================================================
 class Server_Watcher:
     def __init__(self, region:str):
         self.region = region
-        self.server = regions[region]
-        self.connected = False
         self.lobbies = []
+        self.connected = False
 
         # Functionality
         self.thread = None
@@ -24,7 +27,7 @@ class Server_Watcher:
         if self.connected == True:
             return False
 
-        self.__ws = websocket.WebSocketApp(f"wss://{self.server}:62203/",
+        self.__ws = websocket.WebSocketApp(f"wss://{servers[self.region]}:62203/",
             on_open=self.__on_open,
             on_message=self.__on_message,
             on_error=self.__on_error,
@@ -51,11 +54,11 @@ class Server_Watcher:
             lobby_ws.send("ping")
 
     def listen(self) -> str:
-        if not self.pkt_buffer:
+        if len(self.pkt_buffer) == 0:
             return None
         with self.__lock:
-            pkt = self.pkt_buffer
-            self.pkt_buffer = None
+            pkt = self.pkt_buffer[0]
+            self.pkt_buffer.pop(0)
         return pkt
     
     def execute(self, cmd:str, delay=0.1, timeout=0.5) -> str:
@@ -70,7 +73,7 @@ class Server_Watcher:
     # WS methods
     def __on_message(self, ws, pkt:str):
         with self.__lock:
-            self.pkt_buffer = pkt
+            self.pkt_buffer.append(pkt)
         print(self.region.upper()+ ": " + pkt)
 
     def __on_error(self, ws, err):
@@ -91,4 +94,63 @@ class Server_Watcher:
             client.thread.join()
 
         print(f" {self.region.upper()} Disconnected ".center(100, "="))
+        exit(0)
+
+
+
+
+
+
+# =====================================================================================
+#    [Servant] Lobby Watcher - Spectates a lobby and tracks received packets
+# =====================================================================================
+class Lobby_Watcher:
+    def __init__(self, server:str):
+        self.server = server
+        self.connected = False
+        self.thread = None
+
+        self.__ws = None
+        self.__lock = Lock()
+        
+        
+    def connect(self):
+        if self.connected == True:
+            return False
+
+        self.__ws = websocket.WebSocketApp(f"wss://{self.server}:62203/",
+            on_open=self.__on_open,
+            on_message=self.__on_message,
+            on_error=self.__on_error,
+            on_close=self.__on_close)
+
+        # Start thread
+        self.thread = Thread(target=self.__ws.run_forever, kwargs={"sslopt":{"cert_reqs": CERT_NONE}}, daemon=True)
+        self.thread.start()
+    
+    def disconnect(self):
+        self.__ws.close()
+
+    def is_connected(self) -> bool:
+        return self.connected
+    
+    def send(self, pkt:str):
+        self.__ws.send(pkt)
+    
+
+    # WS methods
+    def __on_message(self, ws, pkt:str):
+        # Parse packet
+        pass
+
+    def __on_error(self, ws, err):
+        raise err
+
+    def __on_open(self, ws):
+        with self.__lock:
+            self.connected = True
+
+    def __on_close(self, ws, code, msg):
+        with self.__lock:
+            self.connected = False
         exit(0)
