@@ -40,6 +40,11 @@ def init(pkt: str):
     }
 
 
+# Only used for returning the current tick
+def upd(pkt:str):
+    pkt = pkt.split("$")
+    return int(pkt[1])
+
 def nP(pkt:str):
     pkt = pkt.split("$")
     return {
