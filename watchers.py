@@ -2,8 +2,10 @@ import time, websocket
 from ssl import CERT_NONE
 from threading import Thread, Lock
 
+import packets
 
-servers = {"eu":"54.37.204.175", "na":"51.79.86.227", "asia":"51.79.251.73"}
+
+servers = {" EU ":"54.37.204.175", " NA ":"51.79.86.227", "ASIA":"51.79.251.73"}
 def init_watchers(): return [Server_Watcher(region) for region in servers]
 
 
@@ -38,8 +40,10 @@ class Server_Watcher:
         self.thread.start()
     
     # Create a new thread to join a lobby
-    def join_lobby(self):
-        pass
+    def join_lobby(self, game_id:str):
+        lobby = Lobby_Watcher(self.region, game_id)
+        lobby.connect()
+        self.lobbies.append(lobby)
     
     def disconnect(self):
         self.__ws.close()
@@ -51,7 +55,7 @@ class Server_Watcher:
     def ping(self):
         self.send("ping")
         for lobby_ws in self.lobbies:
-            lobby_ws.send("ping")
+            if lobby_ws.connected: lobby_ws.send("ping")
 
     def listen(self) -> str:
         if len(self.pkt_buffer) == 0:
@@ -60,21 +64,12 @@ class Server_Watcher:
             pkt = self.pkt_buffer[0]
             self.pkt_buffer.pop(0)
         return pkt
-    
-    def execute(self, cmd:str, delay=0.1, timeout=0.5) -> str:
-        self.send(cmd)
-        while time.sleep(delay) == None: # (identical to "while True" but calls sleep)
-            if (resp := self.listen()):
-                return resp
-            elif (timeout := timeout - delay) < 0:
-                raise websocket.WebSocketTimeoutException("Command timed out")
-    
 
     # WS methods
     def __on_message(self, ws, pkt:str):
         with self.__lock:
             self.pkt_buffer.append(pkt)
-        print(self.region.upper()+ ": " + pkt)
+        # print(self.region.upper()+ ": " + pkt)
 
     def __on_error(self, ws, err):
         raise err
@@ -82,7 +77,7 @@ class Server_Watcher:
     def __on_open(self, ws):
         with self.__lock:
             self.connected = True
-        print(f" {self.region.upper()} Connected ".center(100, "="))
+        print(f" [{self.region}] Connected ".center(100, "="))
 
     def __on_close(self, ws, code, msg):
         with self.__lock:
@@ -93,7 +88,7 @@ class Server_Watcher:
             client.disconnect()
             client.thread.join()
 
-        print(f" {self.region.upper()} Disconnected ".center(100, "="))
+        print(f" [{self.region}] Disconnected ".center(100, "="))
         exit(0)
 
 
@@ -105,11 +100,17 @@ class Server_Watcher:
 #    [Servant] Lobby Watcher - Spectates a lobby and tracks received packets
 # =====================================================================================
 class Lobby_Watcher:
-    def __init__(self, server:str):
-        self.server = server
+    def __init__(self, region:str, lobby:str):
+        self.region = region
+        self.game_id = lobby
+
+        # Info
+        self.db_lobby_id = None
+        self.players = {}
+        self.map = None
+
         self.connected = False
         self.thread = None
-
         self.__ws = None
         self.__lock = Lock()
         
@@ -118,7 +119,7 @@ class Lobby_Watcher:
         if self.connected == True:
             return False
 
-        self.__ws = websocket.WebSocketApp(f"wss://{self.server}:62203/",
+        self.__ws = websocket.WebSocketApp(f"wss://{servers[self.region]}:62203/",
             on_open=self.__on_open,
             on_message=self.__on_message,
             on_error=self.__on_error,
@@ -140,17 +141,36 @@ class Lobby_Watcher:
 
     # WS methods
     def __on_message(self, ws, pkt:str):
-        # Parse packet
-        pass
+        if pkt.startswith("chat"):
+            print(pkt)
+            chat = packets.chat(pkt)
+            # TODO: Log in the database
+            print(f"[{self.region}] <{chat['uid']}>: {chat['msg']}")
+        elif pkt.startswith("nP"):
+            new_player = packets.nP(pkt)
+            self.players[new_player["lobby_id"]] = new_player
+        elif pkt.startswith("pL"):
+            del self.players[packets.pL(pkt)]
+        elif pkt.startswith("init"):
+            # TODO: Write initialisation stuff first
+            print("JOINED LOBBY")
+            pass
+        elif pkt.startswith("kick"):
+            self.disconnect()
+
 
     def __on_error(self, ws, err):
-        raise err
+        print(err)
+        self.disconnect()
 
     def __on_open(self, ws):
-        with self.__lock:
-            self.connected = True
+        with self.__lock: self.connected = True
+        # Create new lobby entry in the database and save the ID
+        print(f"connected aaaa {self.game_id}")
+
+        self.send("join-game$"+self.game_id)
 
     def __on_close(self, ws, code, msg):
-        with self.__lock:
-            self.connected = False
+        with self.__lock: self.connected = False
+        print("DISCOO NECTED")
         exit(0)
