@@ -1,3 +1,4 @@
+import json
 
 
 def gL(pkt: str):
@@ -21,11 +22,11 @@ def init(pkt: str):
         "game_id": int(game_info[13]),
 
         "players": unpack_sector(data_sectors[1], [
-            "in_match_id", "x", "y", "name", "hp", "armor", "kills",
+            "in_lobby_id", "x", "y", "name", "hp", "armor", "kills",
             "deaths", "weapon_nr", "x0", "y0", "hat_nr", "team",
             "is_invisible", "max_hp", "hp_regen", "clan", "auth_lvl",
             "souls", "mp_regen", "imp_regen", "score", "is_zombie",
-            "is_fake_corpse", "is_boss", "db_id", "elo", "color"]),
+            "is_fake_corpse", "is_boss", "user_id", "elo", "color"]),
         "zombies": unpack_sector(data_sectors[2], [
             "in_match_id", "x", "y", "hp", "x0", "y0", "max_hp",
             "hp_regen", "randomizer", "img_scale", "name"]),
@@ -42,7 +43,7 @@ def init(pkt: str):
 def nP(pkt:str):
     pkt = pkt.split("$")
     return {
-        "lobby_id": int(pkt[1]),
+        "in_lobby_id": int(pkt[1]),
         "x": int(pkt[2]),
         "y": int(pkt[3]),
         "name": pkt[4],
@@ -85,7 +86,6 @@ def chat(pkt:str):
 def unpack_sector(sector, keys):
     sector_data = sector.split("$")
     unpacked_list = []
-    print(sector.count("$") / len(keys), len(keys), sector.count("$"))
     for offset in range(sector.count("$") // len(keys)):
         unpacked_list.append({field: sector_data[index+(offset*len(keys))] for index, field in enumerate(keys)})
     return unpacked_list

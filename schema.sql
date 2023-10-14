@@ -10,9 +10,9 @@ CREATE TABLE IF NOT EXISTS lobbies (
 
 CREATE TABLE IF NOT EXISTS chats (
     id INTEGER PRIMARY KEY NOT NULL,
-    player TEXT NOT NULL,
     player_id INTEGER NOT NULL,
-    clantag TEXT NOT NULL DEFAULT '',
+    player_name TEXT NOT NULL,
+    player_clan TEXT NOT NULL DEFAULT '',
     lobby INTEGER NOT NULL,
     message TEXT NOT NULL DEFAULT '',
     FOREIGN KEY(lobby) REFERENCES lobbies(id) ON DELETE RESTRICT

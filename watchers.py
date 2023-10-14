@@ -55,7 +55,7 @@ class Server_Watcher:
     def ping(self):
         self.send("ping")
         for lobby_ws in self.lobbies:
-            if lobby_ws.connected: lobby_ws.send("ping")
+            if lobby_ws.connected: lobby_ws.ping()
 
     def listen(self) -> str:
         if len(self.pkt_buffer) == 0:
@@ -114,7 +114,6 @@ class Lobby_Watcher:
         self.__ws = None
         self.__lock = Lock()
         
-        
     def connect(self):
         if self.connected == True:
             return False
@@ -138,39 +137,56 @@ class Lobby_Watcher:
     def send(self, pkt:str):
         self.__ws.send(pkt)
     
+    def ping(self):
+        print("ping")
+        self.__ws.send("ping")
+    
 
     # WS methods
     def __on_message(self, ws, pkt:str):
         if pkt.startswith("chat"):
-            print(pkt)
             chat = packets.chat(pkt)
             # TODO: Log in the database
-            print(f"[{self.region}] <{chat['uid']}>: {chat['msg']}")
+            print(f"[{self.region}] <{self.players[chat['uid']]['name']}>: {chat['msg']}")
         elif pkt.startswith("nP"):
             new_player = packets.nP(pkt)
-            self.players[new_player["lobby_id"]] = new_player
+            print(f"Player {new_player['name']} joined") 
+            self.players[new_player["in_lobby_id"]] = {
+                "user_id": new_player["user_id"],
+                "name": new_player["name"],
+                "clan": new_player["clan"]
+            }
         elif pkt.startswith("pL"):
-            del self.players[packets.pL(pkt)]
+            left_id = packets.pL(pkt)
+            print(f"Player {self.players[left_id]['name']} left")
+            del self.players[left_id]
         elif pkt.startswith("init"):
-            # TODO: Write initialisation stuff first
-            print("JOINED LOBBY")
-            pass
+            init_data = packets.init(pkt)
+            # Load new player list
+            self.players = {player["in_lobby_id"]:{
+                "user_id": player["user_id"],
+                "name": player["name"],
+                "clan": player["clan"]
+            } for player in init_data["players"]}
+            print(self.players)
+            
         elif pkt.startswith("kick"):
+            print("kicked")
             self.disconnect()
 
 
     def __on_error(self, ws, err):
-        print(err)
+        print("ERROR: "+err)
         self.disconnect()
 
     def __on_open(self, ws):
         with self.__lock: self.connected = True
-        # Create new lobby entry in the database and save the ID
-        print(f"connected aaaa {self.game_id}")
-
         self.send("join-game$"+self.game_id)
+        print(F" [{self.region}] Joined Lobby {self.game_id} ".center(100, "-"))
+        # Create new lobby entry in the database and save the ID
 
     def __on_close(self, ws, code, msg):
+        print(code, msg)
         with self.__lock: self.connected = False
         print("DISCOO NECTED")
         exit(0)
