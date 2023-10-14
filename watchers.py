@@ -1,8 +1,7 @@
-import time, websocket
+import time, websocket, packets
+from random import random
 from ssl import CERT_NONE
 from threading import Thread, Lock
-
-import packets
 
 
 servers = {" EU ":"54.37.204.175", " NA ":"51.79.86.227", "ASIA":"51.79.251.73"}
@@ -36,7 +35,8 @@ class Server_Watcher:
             on_close=self.__on_close)
 
         # Start thread
-        self.thread = Thread(target=self.__ws.run_forever, kwargs={"sslopt":{"cert_reqs": CERT_NONE}}, daemon=True)
+        self.thread = Thread(target=self.__ws.run_forever, kwargs={ "sslopt":{
+            "cert_reqs": CERT_NONE, "skip_utf8_validation": True}}, daemon=True)
         self.thread.start()
     
     # Create a new thread to join a lobby
@@ -51,11 +51,8 @@ class Server_Watcher:
     def send(self, pkt:str):
         self.__ws.send(pkt)
     
-    # Propagate ping to each lobby WS
     def ping(self):
         self.send("ping")
-        for lobby_ws in self.lobbies:
-            if lobby_ws.connected: lobby_ws.ping()
 
     def listen(self) -> str:
         if len(self.pkt_buffer) == 0:
@@ -113,6 +110,8 @@ class Lobby_Watcher:
         self.thread = None
         self.__ws = None
         self.__lock = Lock()
+        self.__timing = int(50 * random())
+        print(self.__timing)
         
     def connect(self):
         if self.connected == True:
@@ -125,7 +124,8 @@ class Lobby_Watcher:
             on_close=self.__on_close)
 
         # Start thread
-        self.thread = Thread(target=self.__ws.run_forever, kwargs={"sslopt":{"cert_reqs": CERT_NONE}}, daemon=True)
+        self.thread = Thread(target=self.__ws.run_forever, kwargs={ "sslopt":{
+            "cert_reqs": CERT_NONE, "skip_utf8_validation": True}}, daemon=True)
         self.thread.start()
     
     def disconnect(self):
@@ -138,19 +138,21 @@ class Lobby_Watcher:
         self.__ws.send(pkt)
     
     def ping(self):
-        print("ping")
         self.__ws.send("ping")
     
 
     # WS methods
     def __on_message(self, ws, pkt:str):
-        if pkt.startswith("chat"):
+        if pkt.startswith("upd"):
+            if (tick := packets.upd(pkt)) % 50 == self.__timing and tick > 0:
+                self.ping()
+        elif pkt.startswith("chat"):
             chat = packets.chat(pkt)
             # TODO: Log in the database
-            print(f"[{self.region}] <{self.players[chat['uid']]['name']}>: {chat['msg']}")
+            # print("["+self.region+"] <"+self.players[chat['uid']]['name']+">: "+chat["msg"])
         elif pkt.startswith("nP"):
             new_player = packets.nP(pkt)
-            print(f"Player {new_player['name']} joined") 
+            print("Player "+new_player['name']+" joined")
             self.players[new_player["in_lobby_id"]] = {
                 "user_id": new_player["user_id"],
                 "name": new_player["name"],
@@ -158,7 +160,7 @@ class Lobby_Watcher:
             }
         elif pkt.startswith("pL"):
             left_id = packets.pL(pkt)
-            print(f"Player {self.players[left_id]['name']} left")
+            print("Player "+self.players[left_id]['name']+" left")
             del self.players[left_id]
         elif pkt.startswith("init"):
             init_data = packets.init(pkt)
@@ -186,7 +188,6 @@ class Lobby_Watcher:
         # Create new lobby entry in the database and save the ID
 
     def __on_close(self, ws, code, msg):
-        print(code, msg)
         with self.__lock: self.connected = False
-        print("DISCOO NECTED")
+        print("Disconnected")
         exit(0)
