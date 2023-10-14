@@ -5,9 +5,7 @@ CREATE TABLE IF NOT EXISTS lobbies (
     id INTEGER PRIMARY KEY NOT NULL,
     server INTEGER NOT NULL,
     game INTEGER NOT NULL,
-    map TEXT,
-    start INTEGER NOT NULL DEFAULT (cast(strftime('%s','now') as int)),
-    duration INTEGER NOT NULL DEFAULT 0
+    start INTEGER NOT NULL DEFAULT (cast(strftime('%s','now') as int))
 );
 
 CREATE TABLE IF NOT EXISTS chats (
