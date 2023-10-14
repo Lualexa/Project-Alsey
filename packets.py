@@ -62,11 +62,16 @@ def nP(pkt:str):
         "color": int(pkt[18]),
     }
 
+def pL(pkt:str):
+    pkt = pkt.split("$")
+    return pkt[1]
+
 
 def chat(pkt:str):
+    pkt = pkt.split("$")
     return {
-        "uid": int(pkt[0]),
-        "msg": pkt[1]
+        "uid": int(pkt[1]),
+        "msg": pkt[2]
     }
 
 
