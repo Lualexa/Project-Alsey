@@ -137,32 +137,10 @@ class Lobby_Watcher:
     def send(self, pkt:str):
         self.__ws.send(pkt)
     
-    def ping(self):
-        self.__ws.send("ping")
-    
 
     # WS methods
     def __on_message(self, ws, pkt:str):
-        if pkt.startswith("upd"):
-            if (tick := packets.upd(pkt)) % 50 == self.__timing and tick > 0:
-                self.ping()
-        elif pkt.startswith("chat"):
-            chat = packets.chat(pkt)
-            # TODO: Log in the database
-            # print("["+self.region+"] <"+self.players[chat['uid']]['name']+">: "+chat["msg"])
-        elif pkt.startswith("nP"):
-            new_player = packets.nP(pkt)
-            print("Player "+new_player['name']+" joined")
-            self.players[new_player["in_lobby_id"]] = {
-                "user_id": new_player["user_id"],
-                "name": new_player["name"],
-                "clan": new_player["clan"]
-            }
-        elif pkt.startswith("pL"):
-            left_id = packets.pL(pkt)
-            print("Player "+self.players[left_id]['name']+" left")
-            del self.players[left_id]
-        elif pkt.startswith("init"):
+        if pkt[:4] == "init":
             init_data = packets.init(pkt)
             # Load new player list
             self.players = {player["in_lobby_id"]:{
@@ -170,9 +148,28 @@ class Lobby_Watcher:
                 "name": player["name"],
                 "clan": player["clan"]
             } for player in init_data["players"]}
-            print(self.players)
-            
-        elif pkt.startswith("kick"):
+            return
+
+        
+        
+        if pkt.split("$", 1)[0] not in ["upd", "chat", "nP", "Pl", "kick"]:
+            return
+
+        pkt = pkt.split("$")
+        if pkt[0] == "upd":
+            if (tick := int(pkt[0])) % 50 == self.__timing and tick > 0:
+                self.__ws.send("ping")
+        elif pkt[0] == "chat":
+            chat = packets.chat(pkt)
+            # TODO: Log in the database
+            # print("["+self.region+"] <"+self.players[chat['uid']]['name']+">: "+chat["msg"])
+        elif pkt[0] == "nP":
+            self.players[pkt[1]] = {
+                "user_id": int(pkt[16]), "name": pkt[4], "clan": pkt[11]
+            }
+        elif pkt[0] == "pL":
+            del self.players[pkt[1]]            
+        elif pkt[0] == "kick":
             print("kicked")
             self.disconnect()
 
@@ -191,3 +188,4 @@ class Lobby_Watcher:
         with self.__lock: self.connected = False
         print("Disconnected")
         exit(0)
+

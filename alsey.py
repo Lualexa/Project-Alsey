@@ -15,14 +15,17 @@ def thread_controller():
                     watcher.thread.join()
                 watcher.connect()
                 continue
-            # req-games-list
+            # TODO: req-games-list
 
             # Temporary
             if conn and watcher.region == " EU ":
                 conn = False
-                watcher.join_lobby("1331")
+                watcher.join_lobby("1657")
             watcher.ping()
-        time.sleep(3)
+        
+        # TODO: Run database thread
+
+        time.sleep(2.5)
 
 
 def safe_shutdown():
@@ -40,5 +43,3 @@ if __name__ == "__main__":
         safe_shutdown()
         raise e
 
-
-# https://slay.one/?server=0&game=1330?server=0&game=1331
