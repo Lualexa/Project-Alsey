@@ -2,6 +2,7 @@ import time, websocket, packets
 from random import random
 from ssl import CERT_NONE
 from threading import Thread, Lock
+import traceback
 
 
 servers = {" EU ":"54.37.204.175", " NA ":"51.79.86.227", "ASIA":"51.79.251.73"}
@@ -30,7 +31,6 @@ class Server_Watcher:
             return False
 
         self.__ws = websocket.WebSocketApp(f"wss://{servers[self.region]}:62203/",
-            # header=self.headers,
             on_open=self.__on_open,
             on_message=self.__on_message,
             on_error=self.__on_error,
@@ -72,7 +72,9 @@ class Server_Watcher:
         # print(self.region.upper()+ ": " + pkt)
 
     def __on_error(self, ws, err):
-        print("ERROR: "+err)
+        if type(err) == SystemExit: raise err
+        print(f"ERROR: {err}")
+        print(traceback.format_exc())
         self.disconnect()
 
     def __on_open(self, ws):
@@ -122,14 +124,13 @@ class Lobby_Watcher:
         if self.connected == True:
             return False
 
+        # websocket.enableTrace(True)
         self.__ws = websocket.WebSocketApp(f"wss://{servers[self.region]}:62203/",
             header=self.headers,
             on_open=self.__on_open,
             on_message=self.__on_message,
             on_error=self.__on_error,
             on_close=self.__on_close)
-        
-        
 
         # Start thread
         self.thread = Thread(target=self.__ws.run_forever, kwargs={ "sslopt":{
@@ -165,7 +166,7 @@ class Lobby_Watcher:
 
         pkt = pkt.split("$")
         if pkt[0] == "upd":
-            if (tick := int(pkt[0])) % 50 == self.__timing and tick > 0:
+            if (tick := int(pkt[1])) % 50 == self.__timing and tick > 0:
                 self.__ws.send("ping")
         elif pkt[0] == "chat":
             chat = packets.chat(pkt)
@@ -183,7 +184,9 @@ class Lobby_Watcher:
 
 
     def __on_error(self, ws, err):
-        print("ERROR: "+err)
+        if type(err) == SystemExit: raise err
+        print(f"ERROR: {err}")
+        print(traceback.format_exc())
         self.disconnect()
 
     def __on_open(self, ws):

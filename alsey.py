@@ -9,7 +9,7 @@ server_watchers = init_watchers(headers={
     "Accept-Language": "en-US,en;q=0.5",
     "Accept-Encoding": "gzip, deflate, br",
     "Origin": "https://slay.one",
-    "DNT": 1,
+    "DNT": "1",
     "Pragma": "no-cache",
     "Cache-Control": "no-cache"
 })
@@ -30,7 +30,7 @@ def thread_controller():
             # Temporary
             if conn and watcher.region == " EU ":
                 conn = False
-                watcher.join_lobby("2352")
+                watcher.join_lobby("2362")
             watcher.ping()
         
         # TODO: Run database thread
