@@ -5,14 +5,15 @@ from threading import Thread, Lock
 
 
 servers = {" EU ":"54.37.204.175", " NA ":"51.79.86.227", "ASIA":"51.79.251.73"}
-def init_watchers(): return [Server_Watcher(region) for region in servers]
+def init_watchers(headers): return [Server_Watcher(region, headers=headers) for region in servers]
 
 
 # =====================================================================================
 #    [Master] Server Watcher - Creates lobby watchers to watch a server's lobbies
 # =====================================================================================
 class Server_Watcher:
-    def __init__(self, region:str):
+    def __init__(self, region:str, headers:dict):
+        self.headers = headers
         self.region = region
         self.lobbies = []
         self.connected = False
@@ -29,19 +30,21 @@ class Server_Watcher:
             return False
 
         self.__ws = websocket.WebSocketApp(f"wss://{servers[self.region]}:62203/",
+            # header=self.headers,
             on_open=self.__on_open,
             on_message=self.__on_message,
             on_error=self.__on_error,
             on_close=self.__on_close)
 
         # Start thread
-        self.thread = Thread(target=self.__ws.run_forever, kwargs={ "sslopt":{
-            "cert_reqs": CERT_NONE, "skip_utf8_validation": True}}, daemon=True)
+        self.thread = Thread(target=self.__ws.run_forever, kwargs={"sslopt":{
+            "cert_reqs": CERT_NONE, "skip_utf8_validation": True}
+            }, daemon=True)
         self.thread.start()
     
     # Create a new thread to join a lobby
     def join_lobby(self, game_id:str):
-        lobby = Lobby_Watcher(self.region, game_id)
+        lobby = Lobby_Watcher(self.region, game_id, self.headers)
         lobby.connect()
         self.lobbies.append(lobby)
     
@@ -69,7 +72,8 @@ class Server_Watcher:
         # print(self.region.upper()+ ": " + pkt)
 
     def __on_error(self, ws, err):
-        raise err
+        print("ERROR: "+err)
+        self.disconnect()
 
     def __on_open(self, ws):
         with self.__lock:
@@ -97,8 +101,9 @@ class Server_Watcher:
 #    [Servant] Lobby Watcher - Spectates a lobby and tracks received packets
 # =====================================================================================
 class Lobby_Watcher:
-    def __init__(self, region:str, lobby:str):
+    def __init__(self, region:str, lobby:str, headers:dict):
         self.region = region
+        self.headers = headers
         self.game_id = lobby
 
         # Info
@@ -118,10 +123,13 @@ class Lobby_Watcher:
             return False
 
         self.__ws = websocket.WebSocketApp(f"wss://{servers[self.region]}:62203/",
+            header=self.headers,
             on_open=self.__on_open,
             on_message=self.__on_message,
             on_error=self.__on_error,
             on_close=self.__on_close)
+        
+        
 
         # Start thread
         self.thread = Thread(target=self.__ws.run_forever, kwargs={ "sslopt":{
