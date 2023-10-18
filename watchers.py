@@ -6,7 +6,7 @@ from threading import Thread, Lock
 import packets
 
 
-servers = {" EU ":"54.37.204.175", " NA ":"51.79.86.227", "ASIA":"51.79.251.73"}
+servers = {"EU":"54.37.204.175", "NA":"51.79.86.227", "AS":"51.79.251.73"}
 def init_watchers(headers): return [Server_Watcher(region, headers=headers) for region in servers]
 
 
@@ -27,6 +27,10 @@ class Server_Watcher:
         self.pkt_buffer = []
         self.__ws = None
         self.__lock = Lock()
+
+        # Create a logger
+        self.log = logging.getLogger(self.region)
+        self.log.setLevel(logging.DEBUG)
         
         
     def connect(self):
@@ -47,7 +51,7 @@ class Server_Watcher:
     
     # Create a new thread to join a lobby
     def join_lobby(self, game_id:str):
-        lobby = Lobby_Watcher(self.region, game_id, self.headers)
+        lobby = Lobby_Watcher(self.region, game_id, self.headers, self.log)
         lobby.connect()
         self.joining.append(lobby)
     
@@ -70,34 +74,30 @@ class Server_Watcher:
             self.pkt_buffer.pop(0)
         return pkt
 
-    # WS methods
+    # ===============================================================
+    #                     WebSocket methods
+    # ===============================================================
     def __on_message(self, ws, pkt:str):
-        with self.__lock:
-            self.pkt_buffer.append(pkt)
-        # print(self.region.upper()+ ": " + pkt)
+        with self.__lock: self.pkt_buffer.append(pkt)
 
     def __on_error(self, ws, err):
         if type(err) == SystemExit: raise err
-        print(f"ERROR: {err}")
-        print(traceback.format_exc())
+        self.log.error(traceback.format_exc())
         self.__ws.close()
 
     def __on_open(self, ws):
-        with self.__lock:
-            self.connected = True
-        print(f" [{self.region}] Connected ".center(100, "="))
+        with self.__lock: self.connected = True
+        self.log.info("Connected")
 
     def __on_close(self, ws, code, msg):
-        with self.__lock:
-            self.connected = False
+        with self.__lock: self.connected = False
 
         # Safely disconnect all lobbies
         for lobby in (self.joining + self.lobbies):
             lobby.disconnect()
 
-        print(f" [{self.region}] Disconnected ".center(100, "="))
+        self.log.info("Disconnected")
         exit(0)
-
 
 
 
@@ -107,10 +107,11 @@ class Server_Watcher:
 #    [Servant] Lobby Watcher - Spectates a lobby and tracks received packets
 # =====================================================================================
 class Lobby_Watcher:
-    def __init__(self, region:str, lobby:str, headers:dict):
+    def __init__(self, region:str, lobby:str, headers:dict, logger):
         self.region = region
-        self.game_headers = headers
         self.game_id = lobby
+        self.game_headers = headers
+        self.log = logger
 
         # Info
         self.db_lobby_id = None
@@ -125,11 +126,11 @@ class Lobby_Watcher:
         self.__lock = Lock()
         self.__timing = int(50 * random())
         
+
     def connect(self):
         if self.connected == True:
             return False
 
-        # websocket.enableTrace(True)
         self.__ws = websocket.WebSocketApp(f"wss://{servers[self.region]}:62203/",
             header=self.game_headers,
             on_open=self.__on_open,
@@ -138,25 +139,31 @@ class Lobby_Watcher:
             on_close=self.__on_close)
 
         # Start thread
-        self.thread = Thread(target=self.__ws.run_forever, kwargs={ "sslopt":{
+        self.thread = Thread(target=self.__ws.run_forever, kwargs={"sslopt":{
             "cert_reqs": CERT_NONE, "skip_utf8_validation": True}}, daemon=True)
         self.thread.start()
     
+
     def disconnect(self):
         if self.__ws:
             self.__ws.close()
             if not self.joined:
-                print(f" [{self.region}] Failed joining {self.game_id} ".center(100, "-"))
-        if self.thread: self.thread.join()
-
-    def is_connected(self) -> bool:
-        return self.connected
+                self.log.warning(f"<{self.game_id}> Failed joining")
+        if self.thread:
+            self.thread.join()
     
+
     def send(self, pkt:str):
         self.__ws.send(pkt)
     
+    
+    def log_fmt(self, msg:str):
+        return "<" + str(self.game_id) + "> " + msg
+    
 
-    # WS methods
+    # ===============================================================
+    #                     WebSocket methods
+    # ===============================================================
     def __on_message(self, ws, pkt:str):
         if pkt[:4] == "init":
             init_data = packets.init(pkt)
@@ -187,25 +194,22 @@ class Lobby_Watcher:
         elif pkt[0] == "pL":
             del self.players[pkt[1]]            
         elif pkt[0] == "kick":
-            print("kicked")
+            self.log.info(self.log_fmt("Lobby ended"))
             self.__ws.close()
-
 
     def __on_error(self, ws, err):
         if type(err) == SystemExit: raise err
-        print(f"ERROR: {err}")
-        print(traceback.format_exc())
+        self.log.error(self.log_fmt(traceback.format_exc()))
         self.__ws.close()
 
     def __on_open(self, ws):
         with self.__lock: self.connected = True
         self.send("join-game$"+self.game_id)
-        print(f" [{self.region}] Joining Lobby {self.game_id} ".center(100, "-"))
+        self.log.info(self.log_fmt("Joining Lobby"))
         # Create new lobby entry in the database and save the ID
 
     def __on_close(self, ws, code, msg):
         if not self.joined:
-            print(f" [{self.region}] {self.game_id} Disconnected ! ".center(100, "-"))
+            self.log.info(self.log_fmt("Lobby Disconnected"))
         with self.__lock: self.connected = False
         exit(0)
-
