@@ -2,15 +2,25 @@ import time, logging, traceback
 from watchers import init_watchers
 
 
-# Initialise logging
 logging.logThreads = False
 logging.logAsyncioTasks = False
 logging.logMultiprocessing = False
 logging.logProcesses = False
-logging.basicConfig(filename="logs/alsey.log", filemode="a", encoding="utf-8",
-    format="%(asctime)s [%(levelname)s] %(name)s:%(message)s",
+
+# Initialise root logger
+logging.basicConfig(level=logging.ERROR,
+    format="%(asctime)s [%(levelname)s] [%(name)s]:%(message)s",
     datefmt="%m-%d-%Y %H:%M:%S",
-    level=logging.ERROR)
+    handlers=[logging.StreamHandler(),
+        logging.FileHandler("logs/alsey.log", mode="a", encoding="utf-8")
+    ])
+
+# Define lobby client header
+lobby_client_header = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/118.0",
+    "Accept": "*/*", "Accept-Language": "en-US,en;q=0.5", "Accept-Encoding": "gzip, deflate, br",
+    "Origin": "https://slay.one", "DNT": "1", "Pragma": "no-cache", "Cache-Control": "no-cache"
+}
 
 
 
@@ -20,11 +30,8 @@ def main():
 
     # Populate server watchers
     global server_watchers
-    server_watchers = init_watchers(headers={
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/118.0",
-        "Accept": "*/*", "Accept-Language": "en-US,en;q=0.5", "Accept-Encoding": "gzip, deflate, br",
-        "Origin": "https://slay.one", "DNT": "1", "Pragma": "no-cache", "Cache-Control": "no-cache"
-    })
+    server_watchers = init_watchers(
+        headers=lobby_client_header)
 
     # Start the thread controller
     try: thread_controller(log)
@@ -32,10 +39,10 @@ def main():
         safe_shutdown()
     except Exception as err:
         log.critical(traceback.format_exc())
-        print("[CRITICAL EROR] Check Logs\n")
         safe_shutdown()
 
 
+# Handles control of all regions (infinite loop)
 def thread_controller(log):
     conn = True
     while True:
@@ -58,10 +65,9 @@ def thread_controller(log):
                 if not lobby.connected:
                     lobby.thread.join()
                     watcher.lobbies.pop(i)
-                    print("Terminated disconnected lobby")
 
             # Temporary
-            if conn and watcher.region == " EU ":
+            if conn and watcher.region == "EU":
                 conn = False
                 watcher.join_lobby("2369")
             watcher.ping()
