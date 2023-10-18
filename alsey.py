@@ -27,10 +27,28 @@ def thread_controller():
                 continue
             # TODO: req-games-list
 
+            # Append joined lobbies or terminate failed ones
+            for i in range(len(watcher.joining)):
+                lobby = watcher.joining.pop(i)
+                if not lobby.joined:
+                    print(f" [{lobby.region}] Failed joining {lobby.game_id} ".center(100, "-"))
+                    lobby.disconnect()
+                    lobby.thread.join()
+                else:
+                    watcher.lobbies.append(lobby)
+                    print("joined a")
+            
+            # Terminate disconnected lobbies
+            for i, lobby in enumerate(watcher.lobbies):
+                if not lobby.connected:
+                    lobby.thread.join()
+                    watcher.lobbies.pop(i)
+                    print("Terminated disconnected lobby")
+
             # Temporary
             if conn and watcher.region == " EU ":
                 conn = False
-                watcher.join_lobby("2362")
+                watcher.join_lobby("2369")
             watcher.ping()
         
         # TODO: Run database thread
