@@ -1,19 +1,28 @@
 import time
-
-
-# Populate server watchers
 from watchers import init_watchers
+
+
 server_watchers = init_watchers(headers={
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/118.0",
-    "Accept": "*/*",
-    "Accept-Language": "en-US,en;q=0.5",
-    "Accept-Encoding": "gzip, deflate, br",
-    "Origin": "https://slay.one",
-    "DNT": "1",
-    "Pragma": "no-cache",
-    "Cache-Control": "no-cache"
+    "Accept": "*/*", "Accept-Language": "en-US,en;q=0.5", "Accept-Encoding": "gzip, deflate, br",
+    "Origin": "https://slay.one", "DNT": "1", "Pragma": "no-cache", "Cache-Control": "no-cache"
 })
 
+
+
+def main():
+    # try: db = AlseyDatabase()
+    # except FileNotFoundError:
+    #     print("No DB Schema.")
+    #     exit(1)
+
+    try: thread_controller()
+    except KeyboardInterrupt:
+        safe_shutdown()
+    except Exception as err:
+        print("Uncaught Exception, shutting down ...")
+        safe_shutdown()
+        raise err
 
 
 def thread_controller():
@@ -63,11 +72,5 @@ def safe_shutdown():
 
 
 if __name__ == "__main__":
-    try: thread_controller()
-    except KeyboardInterrupt:
-        safe_shutdown()
-    except Exception as e:
-        print("Uncaught Exception, shutting down ...")
-        safe_shutdown()
-        raise e
+    main()
 
