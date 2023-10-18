@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS lobbies (
     start INTEGER NOT NULL DEFAULT (cast(strftime('%s','now') as int))
 );
 
-CREATE TABLE IF NOT EXISTS chats (
+CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY NOT NULL,
     player_id INTEGER NOT NULL,
     player_name TEXT NOT NULL,
@@ -17,3 +17,6 @@ CREATE TABLE IF NOT EXISTS chats (
     message TEXT NOT NULL DEFAULT '',
     FOREIGN KEY(lobby) REFERENCES lobbies(id) ON DELETE RESTRICT
 );
+
+
+INSERT OR IGNORE INTO lobbies (id,server,game) VALUES (0, 0, 0);
