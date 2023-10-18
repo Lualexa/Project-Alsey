@@ -1,6 +1,7 @@
 import time, logging, traceback
 from watchers import init_watchers
 
+from database import AlseyDatabase
 
 logging.logThreads = False
 logging.logAsyncioTasks = False
@@ -27,6 +28,15 @@ lobby_client_header = {
 def main():
     log = logging.getLogger("main")
     log.setLevel(logging.DEBUG)
+
+    # Initialise database
+    try: db = AlseyDatabase()
+    except FileNotFoundError:
+        log.critical("No DB Schema.")
+        exit(1)
+    
+    print(db.new_lobby((0,373)))
+    return
 
     # Populate server watchers
     global server_watchers
