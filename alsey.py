@@ -1,4 +1,4 @@
-import time, logging
+import time, logging, traceback
 from watchers import init_watchers
 
 
@@ -27,16 +27,16 @@ def main():
     })
 
     # Start the thread controller
-    try: thread_controller()
-    except KeyboardInterrupt:
+    try: thread_controller(log)
+    except (KeyboardInterrupt, SystemExit):
         safe_shutdown()
     except Exception as err:
-        print("Uncaught Exception, shutting down ...")
+        log.critical(traceback.format_exc())
+        print("[CRITICAL EROR] Check Logs\n")
         safe_shutdown()
-        raise err
 
 
-def thread_controller():
+def thread_controller(log):
     conn = True
     while True:
         for watcher in server_watchers:
@@ -50,13 +50,8 @@ def thread_controller():
             # Append joined lobbies or terminate failed ones
             for i in range(len(watcher.joining)):
                 lobby = watcher.joining.pop(i)
-                if not lobby.joined:
-                    print(f" [{lobby.region}] Failed joining {lobby.game_id} ".center(100, "-"))
-                    lobby.disconnect()
-                    lobby.thread.join()
-                else:
-                    watcher.lobbies.append(lobby)
-                    print("joined a")
+                if not lobby.joined: lobby.disconnect()
+                else: watcher.lobbies.append(lobby)
             
             # Terminate disconnected lobbies
             for i, lobby in enumerate(watcher.lobbies):
@@ -76,12 +71,13 @@ def thread_controller():
         time.sleep(2.5)
 
 
+# Safely disconnect all websockets and join threads
 def safe_shutdown():
     for watcher in server_watchers:
         watcher.disconnect()
-        watcher.thread.join()
 
 
-if __name__ == "__main__":
-    main()
+
+
+if __name__ == "__main__": main()
 
