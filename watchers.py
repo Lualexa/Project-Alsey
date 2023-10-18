@@ -209,7 +209,7 @@ class Lobby_Watcher:
         # Create new lobby entry in the database and save the ID
 
     def __on_close(self, ws, code, msg):
-        if not self.joined:
+        if self.joined:
             self.log.info(self.log_fmt("Lobby Disconnected"))
         with self.__lock: self.connected = False
         exit(0)
