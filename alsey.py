@@ -1,21 +1,32 @@
-import time
+import time, logging
 from watchers import init_watchers
 
 
-server_watchers = init_watchers(headers={
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/118.0",
-    "Accept": "*/*", "Accept-Language": "en-US,en;q=0.5", "Accept-Encoding": "gzip, deflate, br",
-    "Origin": "https://slay.one", "DNT": "1", "Pragma": "no-cache", "Cache-Control": "no-cache"
-})
+# Initialise logging
+logging.logThreads = False
+logging.logAsyncioTasks = False
+logging.logMultiprocessing = False
+logging.logProcesses = False
+logging.basicConfig(filename="logs/alsey.log", filemode="a", encoding="utf-8",
+    format="%(asctime)s [%(levelname)s] %(name)s:%(message)s",
+    datefmt="%m-%d-%Y %H:%M:%S",
+    level=logging.ERROR)
 
 
 
 def main():
-    # try: db = AlseyDatabase()
-    # except FileNotFoundError:
-    #     print("No DB Schema.")
-    #     exit(1)
+    log = logging.getLogger("main")
+    log.setLevel(logging.DEBUG)
 
+    # Populate server watchers
+    global server_watchers
+    server_watchers = init_watchers(headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/118.0",
+        "Accept": "*/*", "Accept-Language": "en-US,en;q=0.5", "Accept-Encoding": "gzip, deflate, br",
+        "Origin": "https://slay.one", "DNT": "1", "Pragma": "no-cache", "Cache-Control": "no-cache"
+    })
+
+    # Start the thread controller
     try: thread_controller()
     except KeyboardInterrupt:
         safe_shutdown()
