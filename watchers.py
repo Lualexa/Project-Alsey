@@ -1,8 +1,9 @@
-import time, websocket, packets
+import time, websocket, traceback, logging
 from random import random
 from ssl import CERT_NONE
 from threading import Thread, Lock
-import traceback
+
+import packets
 
 
 servers = {" EU ":"54.37.204.175", " NA ":"51.79.86.227", "ASIA":"51.79.251.73"}
@@ -50,8 +51,10 @@ class Server_Watcher:
         lobby.connect()
         self.joining.append(lobby)
     
+    # For external calls ONLY
     def disconnect(self):
-        self.__ws.close()
+        if self.__ws: self.__ws.close()
+        if self.thread: self.thread.join()
     
     def send(self, pkt:str):
         self.__ws.send(pkt)
@@ -77,7 +80,7 @@ class Server_Watcher:
         if type(err) == SystemExit: raise err
         print(f"ERROR: {err}")
         print(traceback.format_exc())
-        self.disconnect()
+        self.__ws.close()
 
     def __on_open(self, ws):
         with self.__lock:
@@ -91,7 +94,6 @@ class Server_Watcher:
         # Safely disconnect all lobbies
         for lobby in (self.joining + self.lobbies):
             lobby.disconnect()
-            lobby.thread.join()
 
         print(f" [{self.region}] Disconnected ".center(100, "="))
         exit(0)
@@ -141,7 +143,11 @@ class Lobby_Watcher:
         self.thread.start()
     
     def disconnect(self):
-        self.__ws.close()
+        if self.__ws:
+            self.__ws.close()
+            if not self.joined:
+                print(f" [{self.region}] Failed joining {self.game_id} ".center(100, "-"))
+        if self.thread: self.thread.join()
 
     def is_connected(self) -> bool:
         return self.connected
@@ -162,8 +168,6 @@ class Lobby_Watcher:
             } for player in init_data["players"]}
             self.joined = True
             return
-
-        
         
         if pkt.split("$", 1)[0] not in ["upd", "chat", "nP", "Pl", "kick"]:
             return
@@ -184,14 +188,14 @@ class Lobby_Watcher:
             del self.players[pkt[1]]            
         elif pkt[0] == "kick":
             print("kicked")
-            self.disconnect()
+            self.__ws.close()
 
 
     def __on_error(self, ws, err):
         if type(err) == SystemExit: raise err
         print(f"ERROR: {err}")
         print(traceback.format_exc())
-        self.disconnect()
+        self.__ws.close()
 
     def __on_open(self, ws):
         with self.__lock: self.connected = True
