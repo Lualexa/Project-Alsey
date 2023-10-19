@@ -1,7 +1,9 @@
 import time, logging, traceback
 from watchers import init_watchers
 
-from database import AlseyDatabase
+import database
+from sqlite3 import Error as Sqlite3Error
+
 
 logging.logThreads = False
 logging.logAsyncioTasks = False
@@ -30,13 +32,10 @@ def main():
     log.setLevel(logging.DEBUG)
 
     # Initialise database
-    try: db = AlseyDatabase()
-    except FileNotFoundError:
-        log.critical("No DB Schema.")
+    try: database.initialise()
+    except (Sqlite3Error, FileNotFoundError) as err:
+        log.critical(f"Database error: {err}")
         exit(1)
-    
-    print(db.new_lobby((0,373)))
-    return
 
     # Populate server watchers
     global server_watchers
