@@ -11,7 +11,7 @@ def initialise():
 
 # Database connection class (not to be shared by threads)
 class NewConnection:
-    def __init__(self, server_id, game_id):
+    def __init__(self, server_id:int, game_id:int):
         self.conn = sqlite3.connect("data/alsey.data.db")
         self.conn.row_factory = self.__dict_factory
         
@@ -26,11 +26,15 @@ class NewConnection:
         return {key: value for key, value in zip(columns, row)}
         
 
-    def log_msg(self, msg_data:tuple):
+    def log_msg(self, player, msg:str):
+        if not player:
+            # TODO: log this instead
+            raise ValueError
+        
         cur = self.conn.cursor()
         cur.execute("""INSERT INTO messages
             (lobby, player_id, player_name, player_clan, message)
-            VALUES (?,?,?,?,?)""", (self.db_lobby_id,)+msg_data)
+            VALUES (?,?,?,?,?)""", (self.db_lobby_id,)+player+(msg,))
         self.conn.commit()
     
 
