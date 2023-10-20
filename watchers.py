@@ -1,4 +1,5 @@
 import websocket, traceback, logging
+from time import sleep
 from random import random
 from ssl import CERT_NONE
 from threading import Thread, Lock
@@ -27,11 +28,9 @@ class Server_Watcher:
     def __init__(self, server:int):
         self.server = server
         self.connected = False
-
-        self.lobbies = []
-        self.joining = []
         
         # Functionality
+        self.lobbies = {}
         self.thread = None
         self.pkt_buffer = []
         self.__ws = None
@@ -58,22 +57,20 @@ class Server_Watcher:
             }, daemon=True)
         self.thread.start()
     
-    # Create a new thread to join a lobby
-    def join_lobby(self, game_id:str):
-        lobby = Lobby_Watcher(self.server, game_id, self.log)
-        lobby.connect()
-        self.joining.append(lobby)
-    
     # For external calls ONLY
     def disconnect(self):
         if self.__ws: self.__ws.close()
         if self.thread: self.thread.join()
     
+    # Create a new thread to join a lobby
+    def join_lobby(self, game_id:str):
+        lobby = Lobby_Watcher(self.server, game_id, self.log)
+        lobby.connect()
+        self.lobbies[game_id] = lobby
+
+    
     def send(self, pkt:str):
         self.__ws.send(pkt)
-    
-    def ping(self):
-        self.send("ping")
 
     def listen(self) -> str:
         if len(self.pkt_buffer) == 0:
@@ -82,6 +79,17 @@ class Server_Watcher:
             pkt = self.pkt_buffer[0]
             self.pkt_buffer.pop(0)
         return pkt
+
+    
+    # Request and return the gamelist
+    def get_game_list(self, delay=0.01, timeout=0.3):
+        self.send("req-games-list")
+        while sleep(delay) == None: # (identical to "while True" but calls sleep)
+            if (resp := self.listen()) and resp[:2] == "gL":
+                return packets.gL(resp)
+            elif (timeout := timeout - delay) < 0:
+                self.log.warning("Requesting gL timed out")
+                return []
 
     # ===============================================================
     #                     WebSocket methods
@@ -102,7 +110,7 @@ class Server_Watcher:
         with self.__lock: self.connected = False
 
         # Safely disconnect all lobbies
-        for lobby in (self.joining + self.lobbies):
+        for lobby in list(self.lobbies.values()):
             lobby.disconnect()
 
         self.log.info("Disconnected")
@@ -152,6 +160,7 @@ class Lobby_Watcher:
     def has_joined(self) -> bool:
         return bool(self.__db_conn)
 
+    # For external calls ONLY
     def disconnect(self):
         if self.__ws:
             self.__ws.close()
