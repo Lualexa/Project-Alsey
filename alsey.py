@@ -18,13 +18,6 @@ logging.basicConfig(level=logging.ERROR,
         logging.FileHandler("logs/alsey.log", mode="a", encoding="utf-8")
     ])
 
-# Define lobby client header
-lobby_client_header = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/118.0",
-    "Accept": "*/*", "Accept-Language": "en-US,en;q=0.5", "Accept-Encoding": "gzip, deflate, br",
-    "Origin": "https://slay.one", "DNT": "1", "Pragma": "no-cache", "Cache-Control": "no-cache"
-}
-
 
 
 def main():
@@ -39,8 +32,7 @@ def main():
 
     # Populate server watchers
     global server_watchers
-    server_watchers = init_watchers(
-        headers=lobby_client_header)
+    server_watchers = init_watchers()
 
     # Start the thread controller
     try: thread_controller(log)
@@ -66,7 +58,7 @@ def thread_controller(log):
             # Append joined lobbies or terminate failed ones
             for i in range(len(watcher.joining)):
                 lobby = watcher.joining.pop(i)
-                if not lobby.joined: lobby.disconnect()
+                if not lobby.has_joined(): lobby.disconnect()
                 else: watcher.lobbies.append(lobby)
             
             # Terminate disconnected lobbies
@@ -76,9 +68,9 @@ def thread_controller(log):
                     watcher.lobbies.pop(i)
 
             # Temporary
-            if conn and watcher.region == "EU":
+            if conn and watcher.server == 0:
                 conn = False
-                watcher.join_lobby("2369")
+                watcher.join_lobby("2860")
             watcher.ping()
         
         # TODO: Run database thread
