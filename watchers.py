@@ -176,7 +176,7 @@ class Lobby_Watcher:
             init_data = packets.init(pkt)
             # Load new player list
             self.players = {player["in_lobby_id"]: (
-                int(player["user_id"]), player["name"], player["clan"]
+                id_int(player["user_id"]), player["name"], player["clan"]
             ) for player in init_data["players"]}
             
             # Open a database connection if one does not already exist
@@ -191,10 +191,10 @@ class Lobby_Watcher:
         if pkt[0] == "upd" and (tick := int(pkt[1])) % 50 == self.__timing and tick > 0:
             self.__ws.send("ping")
         elif pkt[0] == "chat":
-            
+
             self.__db_conn.log_msg(self.players.get(pkt[1]), pkt[2])
         elif pkt[0] == "nP":
-            self.players[pkt[1]] = {(int(pkt[16]), pkt[4], pkt[11])}
+            self.players[pkt[1]] = (id_int(pkt[16]), pkt[4], pkt[11])
         elif pkt[0] == "pL":
             del self.players[pkt[1]]            
         elif pkt[0] == "kick":
@@ -217,3 +217,9 @@ class Lobby_Watcher:
             self.log.info(self.log_fmt("Lobby Disconnected"))
         with self.__lock: self.connected = False
         exit(0)
+
+# Used because the id can be "undefined"
+def id_int(id_str:str) -> int:
+    if id_str.isdigit():
+        return int(id_str)
+    else: return 0
