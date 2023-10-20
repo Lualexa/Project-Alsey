@@ -41,33 +41,41 @@ def main():
 
 # Handles control of all regions (infinite loop)
 def thread_controller(log):
-    conn = True
+    gL_interval = 0
     while True:
         for watcher in server_watchers:
+            # Check if watcher is connected
             if not watcher.connected:
                 if watcher.thread:
                     watcher.thread.join()
                 watcher.connect()
                 continue
-            # TODO: req-games-list
-
-            # Append joined lobbies or terminate failed ones
-            for i in range(len(watcher.joining)):
-                lobby = watcher.joining.pop(i)
-                if not lobby.has_joined(): lobby.disconnect()
-                else: watcher.lobbies.append(lobby)
             
-            # Terminate disconnected lobbies
-            for i, lobby in enumerate(watcher.lobbies):
-                if not lobby.connected:
+            # Look for any lobbies to terminate
+            terminated = []
+            for lobby in watcher.lobbies.values():
+                if not lobby.has_joined():
+                    lobby.disconnect()
+                    terminated.append(lobby.game_id)
+                elif not lobby.connected:
                     lobby.thread.join()
-                    watcher.lobbies.pop(i)
+                    terminated.append(lobby.game_id)
+            
+            # Delete terminated lobbies
+            for lobby_id in terminated:
+                del watcher.lobbies[lobby_id]
 
-            # Temporary
-            if conn and watcher.server == 0:
-                conn = False
-                watcher.join_lobby("2874")
-            watcher.ping()
+            # Join lobbies in the game list
+            if gL_interval == 0:
+                for game in watcher.get_game_list():
+                    if game["id"] not in watcher.lobbies:
+                        watcher.join_lobby(game["id"])
+
+            # Ping server
+            watcher.send("ping")
+            
+            if (gL_interval := gL_interval+1) > 4:
+                gL_interval = 0
         
         # TODO: Run database thread
 
