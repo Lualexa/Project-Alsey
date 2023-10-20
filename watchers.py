@@ -1,4 +1,4 @@
-import time, websocket, traceback, logging
+import websocket, traceback, logging
 from random import random
 from ssl import CERT_NONE
 from threading import Thread, Lock
@@ -156,7 +156,7 @@ class Lobby_Watcher:
         if self.__ws:
             self.__ws.close()
             if not self.has_joined():
-                self.log.warning(f"<{self.game_id}> Failed joining")
+                self.log.warning(f"<{self.game_id}> Failed joining lobby")
         if self.thread:
             self.thread.join()
 
@@ -182,6 +182,7 @@ class Lobby_Watcher:
             # Open a database connection if one does not already exist
             if not self.__db_conn:
                 self.__db_conn = database.NewConnection(self.server, self.game_id)
+                if not self.__db_conn.conn: self.__ws.close()
             return
         
         # Ignore packets that are not needed

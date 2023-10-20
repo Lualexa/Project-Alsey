@@ -2,7 +2,6 @@ import time, logging, traceback
 from watchers import init_watchers
 
 import database
-from sqlite3 import Error as Sqlite3Error
 
 
 logging.logThreads = False
@@ -24,11 +23,8 @@ def main():
     log = logging.getLogger("main")
     log.setLevel(logging.DEBUG)
 
-    # Initialise database
-    try: database.initialise()
-    except (Sqlite3Error, FileNotFoundError) as err:
-        log.critical(f"Database error: {err}")
-        exit(1)
+    # Exit if database fails initialisation
+    if not database.initialise(): exit(1)
 
     # Populate server watchers
     global server_watchers
@@ -70,7 +66,7 @@ def thread_controller(log):
             # Temporary
             if conn and watcher.server == 0:
                 conn = False
-                watcher.join_lobby("2860")
+                watcher.join_lobby("2874")
             watcher.ping()
         
         # TODO: Run database thread
