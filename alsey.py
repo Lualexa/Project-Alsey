@@ -58,6 +58,10 @@ def thread_controller(log):
                     lobby.disconnect()
                     terminated.append(lobby.game_id)
                 elif not lobby.connected:
+                    if lobby.timeout > 0:
+                        lobby.timeout -= 1
+                        continue
+                    
                     lobby.thread.join()
                     terminated.append(lobby.game_id)
             

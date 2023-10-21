@@ -104,7 +104,7 @@ class Server_Watcher:
 
     def __on_open(self, ws):
         with self.__lock: self.connected = True
-        self.log.info("Connected")
+        self.log.info("Watcher connected")
 
     def __on_close(self, ws, code, msg):
         with self.__lock: self.connected = False
@@ -113,7 +113,7 @@ class Server_Watcher:
         for lobby in list(self.lobbies.values()):
             lobby.disconnect()
 
-        self.log.info("Disconnected")
+        self.log.info("Watcher disconnected")
         exit(0)
 
 
@@ -129,6 +129,7 @@ class Lobby_Watcher:
         self.server = server
         self.game_id = game_id
         self.connected = False
+        self.timeout = 0
         self.players = {}
 
         # Functionality
@@ -173,8 +174,14 @@ class Lobby_Watcher:
         self.__ws.send(pkt)
     
     
-    def log_fmt(self, msg:str):
+    def log_fmt(self, msg:str) -> str:
         return "<" + str(self.game_id) + "> " + msg
+    
+
+    def has_players(self) -> bool:
+        for key in self.players:
+            if self.players[key][0] != 0: return True
+        return False
     
 
     # ===============================================================
@@ -198,10 +205,14 @@ class Lobby_Watcher:
         if pkt.split("$", 1)[0] not in ["upd", "chat", "nP", "Pl", "kick"]: return
 
         pkt = pkt.split("$")
-        if pkt[0] == "upd" and (tick := int(pkt[1])) % 50 == self.__timing and tick > 0:
-            self.__ws.send("ping")
+        if pkt[0] == "upd":
+            if (tick := int(pkt[1])) < 0 and tick > -10 and not self.has_players():
+                self.timeout = 3
+                self.log.info(self.log_fmt("No players, disconnecting"))
+                self.__ws.close()
+            elif tick % 50 == self.__timing:
+                self.__ws.send("ping")
         elif pkt[0] == "chat":
-
             self.__db_conn.log_msg(self.players.get(pkt[1]), pkt[2])
         elif pkt[0] == "nP":
             self.players[pkt[1]] = (id_int(pkt[16]), pkt[4], pkt[11])
@@ -225,8 +236,10 @@ class Lobby_Watcher:
     def __on_close(self, ws, code, msg):
         if self.has_joined():
             self.log.info(self.log_fmt("Lobby Disconnected"))
-        with self.__lock: self.connected = False
-        exit(0)
+        with self.__lock:
+            self.connected = False
+            self.__db_conn.conn.close()
+            exit(0)
 
 # Used because the id can be "undefined"
 def id_int(id_str:str) -> int:
