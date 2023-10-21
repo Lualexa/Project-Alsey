@@ -238,7 +238,8 @@ class Lobby_Watcher:
             self.log.info(self.log_fmt("Lobby Disconnected"))
         with self.__lock:
             self.connected = False
-            self.__db_conn.conn.close()
+            if self.__db_conn:
+                self.__db_conn.conn.close()
             exit(0)
 
 # Used because the id can be "undefined"
