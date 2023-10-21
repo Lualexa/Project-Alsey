@@ -205,7 +205,7 @@ class Lobby_Watcher:
             return
         
         # Ignore packets that are not needed
-        if pkt.split("$", 1)[0] not in ["upd", "chat", "nP", "Pl"]: return
+        if pkt.split("$", 1)[0] not in ["upd", "chat", "nP", "pL"]: return
         pkt = pkt.split("$")
 
         # Handle packets in order of common to uncommon
