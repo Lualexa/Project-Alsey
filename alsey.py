@@ -80,9 +80,8 @@ def thread_controller(log):
             
             if (gL_interval := gL_interval+1) > 4:
                 gL_interval = 0
-        
-        # TODO: Run database thread
 
+        # Ping delay
         time.sleep(2.5)
 
 
@@ -90,8 +89,6 @@ def thread_controller(log):
 def safe_shutdown():
     for watcher in server_watchers:
         watcher.disconnect()
-
-
 
 
 if __name__ == "__main__": main()

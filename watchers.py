@@ -36,7 +36,7 @@ class Server_Watcher:
         self.__ws = None
         self.__lock = Lock()
 
-        # Create a logger
+        # Create a new logger
         self.log = logging.getLogger(regions[self.server])
         self.log.setLevel(logging.DEBUG)
         
@@ -68,10 +68,10 @@ class Server_Watcher:
         lobby.connect()
         self.lobbies[game_id] = lobby
 
-    
     def send(self, pkt:str):
         self.__ws.send(pkt)
 
+    # Return any packets in pkt_buffer or None
     def listen(self) -> str:
         if len(self.pkt_buffer) == 0:
             return None
@@ -112,6 +112,7 @@ class Server_Watcher:
         # Safely disconnect all lobbies
         for lobby in list(self.lobbies.values()):
             lobby.disconnect()
+        self.lobbies = {}
 
         self.log.info("Watcher disconnected")
         exit(0)
@@ -158,10 +159,12 @@ class Lobby_Watcher:
             "cert_reqs": CERT_NONE, "skip_utf8_validation": True}}, daemon=True)
         self.thread.start()
     
+    # Check if the lobby has fully joined
     def has_joined(self) -> bool:
         return bool(self.__db_conn)
 
-    # For external calls ONLY
+    # For external thread calls ONLY
+    # DO NOT call in the same thread, instead use `self.__ws.close()`
     def disconnect(self):
         if self.__ws:
             self.__ws.close()
@@ -173,11 +176,11 @@ class Lobby_Watcher:
     def send(self, pkt:str):
         self.__ws.send(pkt)
     
-    
+    # Format msg including the game_id (for logging)
     def log_fmt(self, msg:str) -> str:
         return "<" + str(self.game_id) + "> " + msg
     
-
+    # Check if there are any human players in this lobby
     def has_players(self) -> bool:
         for key in self.players:
             if self.players[key][0] != 0: return True
@@ -202,9 +205,10 @@ class Lobby_Watcher:
             return
         
         # Ignore packets that are not needed
-        if pkt.split("$", 1)[0] not in ["upd", "chat", "nP", "Pl", "kick"]: return
-
+        if pkt.split("$", 1)[0] not in ["upd", "chat", "nP", "Pl"]: return
         pkt = pkt.split("$")
+
+        # Handle packets in order of common to uncommon
         if pkt[0] == "upd":
             if (tick := int(pkt[1])) < 0 and tick > -10 and not self.has_players():
                 self.timeout = 3
@@ -217,10 +221,7 @@ class Lobby_Watcher:
         elif pkt[0] == "nP":
             self.players[pkt[1]] = (id_int(pkt[16]), pkt[4], pkt[11])
         elif pkt[0] == "pL":
-            del self.players[pkt[1]]            
-        elif pkt[0] == "kick":
-            self.log.info(self.log_fmt("Lobby ended"))
-            self.__ws.close()
+            del self.players[pkt[1]]
 
     def __on_error(self, ws, err):
         if type(err) == SystemExit: raise err
@@ -231,16 +232,16 @@ class Lobby_Watcher:
         with self.__lock: self.connected = True
         self.send(f"join-game${self.game_id}")
         self.log.info(self.log_fmt("Joining Lobby"))
-        # Create new lobby entry in the database and save the ID
 
     def __on_close(self, ws, code, msg):
         if self.has_joined():
             self.log.info(self.log_fmt("Lobby Disconnected"))
         with self.__lock:
             self.connected = False
-            if self.__db_conn:
+            if self.has_joined():
                 self.__db_conn.conn.close()
             exit(0)
+
 
 # Used because the id can be "undefined"
 def id_int(id_str:str) -> int:

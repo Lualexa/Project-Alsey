@@ -27,12 +27,6 @@ def init(pkt: str):
     }
 
 
-
-
-
-
-
-
 # Utillity
 def unpack_sector(sector, keys):
     sector_data = sector.split("$")
