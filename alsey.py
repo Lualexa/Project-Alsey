@@ -2,6 +2,7 @@ import time, logging, traceback
 from watchers import init_watchers
 
 import database
+import dc
 
 
 logging.logThreads = False
@@ -37,6 +38,12 @@ def main():
     except Exception as err:
         log.critical(traceback.format_exc())
         safe_shutdown()
+    
+    # Run the discord bot
+    with open("bot_token.txt", "r") as token:
+        disco = dc.init_dc(token.read())
+
+    disco.run()
 
 
 # Handles control of all regions (infinite loop)
