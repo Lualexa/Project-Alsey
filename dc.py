@@ -1,13 +1,38 @@
-import asyncio
-import discord
-import threading
-
+import discord, threading, asyncio, logging
+from time import perf_counter
 from discord.ext.commands import Bot, Context, HelpCommand
-from dataclasses import dataclass
 
-def init_dc(token: str):
-    dc = discordBot(token, InitData("!"))
-    client = dc.client
+
+class discordBot:
+    def __init__(self) -> None:        
+        with open("bot_token.txt", "r") as token:
+            self.token = token.read()
+
+        self.client = Bot(
+            command_prefix = "!",
+            help_command = None,
+            intents = discord.Intents.all())
+    
+    ## I have no idea what this is for plz explain it flash
+    # async def start(self):
+    #     def __client_loop():
+    #         async def __io_run(): await self.client.start(self.token)
+    #         asyncio.run(__io_run())
+    #     threading.Thread(target=__client_loop, daemon=True).start()
+    
+    def run(self):
+        threading.Thread(target=self.client.run, args=[self.token], daemon=True).start()
+
+    def close(self):
+        asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)
+
+
+# ==========================================================
+#       Define event handlers and return new client
+# ==========================================================
+def init_bot():
+    new_bot = discordBot()
+    client = new_bot.client
     
     @client.event
     async def on_ready():
@@ -15,43 +40,13 @@ def init_dc(token: str):
 
     @client.command()
     async def ping(ctx: Context):
-        await ctx.reply(f"{int(client.latency*1000)} ms", mention_author=False)
-
-    return dc
-
-@dataclass
-class InitData:
-    cmd_pre: str
-    help_cmd: HelpCommand = None
-    intents: discord.Intents = discord.Intents.all()
-
-
-class discordBot:
-    def __init__(self, token: str, i: InitData) -> None:
-        self.token = token
-
-        self.client = Bot(
-            command_prefix = i.cmd_pre,
-            help_command = i.help_cmd,
-            intents = i.intents)
-        
-    # with no logger
-    async def start(self):
-        def __client_loop():
-            async def __io_run():
-                await self.client.start(self.token)
-            
-            asyncio.run(__io_run())
-        
-        threading.Thread(target=__client_loop).start()
+        await ctx.reply(f"`{int(client.latency*1000)} ms`", mention_author=False)
     
-    # with logger
-    def run(self):
-        def __client_loop():
-            self.client.run(self.token)
+    @client.command()
+    async def uptime(ctx: Context):
+        days, rem = divmod(int(perf_counter()), 86400)
+        hours, rem = divmod(rem, 3600)
+        mins, secs = divmod(rem, 60)
+        await ctx.reply(f"`{days}d : {hours}h : {mins}m : {secs}s`", mention_author=False)
 
-        threading.Thread(target=__client_loop).start()
-
-    def close(self):
-        try: asyncio.run(self.client.close())
-        except: pass
+    return new_bot

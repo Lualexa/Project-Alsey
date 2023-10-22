@@ -32,11 +32,11 @@ def main():
     server_watchers = init_watchers()
 
     # Run the discord bot
-    with open("bot_token.txt", "r") as token:
-        global disco
-        disco = dc.init_dc(token.read())
-
-    disco.run()
+    global discord_bot
+    try: discord_bot = dc.init_bot()
+    except FileNotFoundError:
+        log.critical("Discord token file not found")
+    else: discord_bot.run()
 
     # Start the thread controller
     try: thread_controller(log)
@@ -93,12 +93,12 @@ def thread_controller(log):
         time.sleep(2.5)
 
 
-# Safely disconnect all websockets and join threads
+# Safely end all threads
 def safe_shutdown():
     for watcher in server_watchers:
         watcher.disconnect()
     
-    disco.close()
+    discord_bot.close()
 
 
 if __name__ == "__main__": main()
