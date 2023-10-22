@@ -3,7 +3,7 @@ from time import perf_counter
 from discord.ext.commands import Bot, Context, HelpCommand
 
 # Discord Logger
-log = logging.getLogger("discord")
+log = logging.getLogger("DISCORD")
 log.setLevel(logging.DEBUG)
 
 # Discord client Wrapper
@@ -11,11 +11,14 @@ class discordBot:
     def __init__(self) -> None:
         with open("bot_token.txt", "r") as token:
             self.token = token.read()
+        
+        intent = discord.Intents.default()
+        intent.message_content = True
 
         self.client = Bot(
             command_prefix = "!",
             help_command = None,
-            intents = discord.Intents.all())
+            intents = intent)
     
     ## I have no idea what this is for plz explain it flash
     # async def start(self):
@@ -25,7 +28,8 @@ class discordBot:
     #     threading.Thread(target=__client_loop, daemon=True).start()
     
     def run(self):
-        threading.Thread(target=self.client.run, args=[self.token], daemon=True).start()
+        threading.Thread(target=self.client.run, args=[self.token], kwargs={"log_handler":None}, daemon=True).start()
+
 
     def close(self):
         asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)
