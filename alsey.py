@@ -31,6 +31,13 @@ def main():
     global server_watchers
     server_watchers = init_watchers()
 
+    # Run the discord bot
+    with open("bot_token.txt", "r") as token:
+        global disco
+        disco = dc.init_dc(token.read())
+
+    disco.run()
+
     # Start the thread controller
     try: thread_controller(log)
     except (KeyboardInterrupt, SystemExit):
@@ -38,12 +45,6 @@ def main():
     except Exception as err:
         log.critical(traceback.format_exc())
         safe_shutdown()
-    
-    # Run the discord bot
-    with open("bot_token.txt", "r") as token:
-        disco = dc.init_dc(token.read())
-
-    disco.run()
 
 
 # Handles control of all regions (infinite loop)
@@ -96,6 +97,8 @@ def thread_controller(log):
 def safe_shutdown():
     for watcher in server_watchers:
         watcher.disconnect()
+    
+    disco.close()
 
 
 if __name__ == "__main__": main()

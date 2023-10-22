@@ -51,3 +51,7 @@ class discordBot:
             self.client.run(self.token)
 
         threading.Thread(target=__client_loop).start()
+
+    def close(self):
+        try: asyncio.run(self.client.close())
+        except: pass
