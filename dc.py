@@ -2,9 +2,13 @@ import discord, threading, asyncio, logging
 from time import perf_counter
 from discord.ext.commands import Bot, Context, HelpCommand
 
+# Discord Logger
+log = logging.getLogger("discord")
+log.setLevel(logging.DEBUG)
 
+# Discord client Wrapper
 class discordBot:
-    def __init__(self) -> None:        
+    def __init__(self) -> None:
         with open("bot_token.txt", "r") as token:
             self.token = token.read()
 
@@ -36,7 +40,7 @@ def init_bot():
     
     @client.event
     async def on_ready():
-        print(f"{client.user.name} is online.")
+        log.info(f"{client.user.name} connected to discord")
 
     @client.command()
     async def ping(ctx: Context):

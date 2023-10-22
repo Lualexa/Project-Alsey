@@ -35,7 +35,8 @@ def main():
     global discord_bot
     try: discord_bot = dc.init_bot()
     except FileNotFoundError:
-        log.critical("Discord token file not found")
+        dc.log.critical("Discord token file not found")
+        exit(1)
     else: discord_bot.run()
 
     # Start the thread controller
