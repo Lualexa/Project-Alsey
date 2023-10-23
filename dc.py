@@ -38,7 +38,8 @@ class discordBot:
 # ==========================================================
 #       Define event handlers and return new client
 # ==========================================================
-def init_bot():
+def init_bot(watchers):
+
     new_bot = discordBot()
     client = new_bot.client
     
@@ -48,13 +49,35 @@ def init_bot():
 
     @client.command()
     async def ping(ctx: Context):
-        await ctx.reply(f"`{int(client.latency*1000)} ms`", mention_author=False)
+        await ctx.reply(f"`Latency:  {int(client.latency*1000)}ms`", mention_author=False)
     
     @client.command()
     async def uptime(ctx: Context):
         days, rem = divmod(int(perf_counter()), 86400)
         hours, rem = divmod(rem, 3600)
         mins, secs = divmod(rem, 60)
-        await ctx.reply(f"`{days}d : {hours}h : {mins}m : {secs}s`", mention_author=False)
+        await ctx.reply(f"`Uptime:  {days}d:{hours}h:{mins}m:{secs}s`", mention_author=False)
+    
+    @client.command()
+    async def status(ctx: Context):
+        message = ""
+        for watcher in watchers:
+            message += f"\n------------------------------------------\n[{watcher.region}] "
+            if watcher.connected:
+                message += "Connected\n"
+            else: message += "Disconnected\n"
+            if len(watcher.lobbies) == 0:
+                message += "    \____ `zzZ` // (no lobbies)\n"
+                continue
+            for lobby in watcher.lobbies.values():
+                if lobby.connected:
+                    message += f"    \____ <{lobby.game_id}>  "
+                    players, guests = (0,0)
+                    for player in lobby.players.values():
+                        if player[0] > 0: players += 1
+                        elif player[0] == -1: guests += 1
+                    message += f"players: {players}, guests: {guests}\n"
+
+        await ctx.reply("```js\n"+message+"```", mention_author=False)
 
     return new_bot

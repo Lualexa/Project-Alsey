@@ -33,7 +33,7 @@ def main():
 
     # Run the discord bot
     global discord_bot
-    try: discord_bot = dc.init_bot()
+    try: discord_bot = dc.init_bot(server_watchers)
     except FileNotFoundError:
         dc.log.critical("Discord token file not found")
         exit(1)
