@@ -28,6 +28,7 @@ class Server_Watcher:
     def __init__(self, server:int):
         self.server = server
         self.connected = False
+        self.region = regions[self.server]
         
         # Functionality
         self.lobbies = {}
@@ -37,7 +38,7 @@ class Server_Watcher:
         self.__lock = Lock()
 
         # Create a new logger
-        self.log = logging.getLogger(regions[self.server])
+        self.log = logging.getLogger(self.region)
         self.log.setLevel(logging.DEBUG)
         
         
@@ -126,12 +127,15 @@ class Server_Watcher:
 # =====================================================================================
 class Lobby_Watcher:
     def __init__(self, server:int, game_id:int, logger):
-        # Information
+        # General
         self.server = server
         self.game_id = game_id
         self.connected = False
         self.timeout = 0
+
+        # Lobby info
         self.players = {}
+
 
         # Functionality
         self.log = logger
@@ -211,7 +215,7 @@ class Lobby_Watcher:
         # Handle packets in order of common to uncommon
         if pkt[0] == "upd":
             if (tick := int(pkt[1])) < 0 and tick > -10 and not self.has_players():
-                self.timeout = 3
+                self.timeout = 5
                 self.log.info(self.log_fmt("No players, disconnecting"))
                 self.__ws.close()
             elif tick % 50 == self.__timing:
@@ -247,4 +251,4 @@ class Lobby_Watcher:
 def id_int(id_str:str) -> int:
     if id_str.isdigit():
         return int(id_str)
-    else: return 0
+    else: return -1
