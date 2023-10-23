@@ -81,8 +81,10 @@ class Pls_name_this_cls_xD:
         except sqlite3.Error as err:
             db_log.error(f"Database error caught <get {player_id}>:  {err}")
     
-    def remove_target(self, player_id: int):
+    def remove_target(self, player_id: int=None, *, all:bool=False):
         try:
+            if all: return self.conn.cursor().execute("DELETE FROM blacklist").fetchall()
+
             self.conn.cursor().execute("DELETE FROM blacklist WHERE player_id = ?", (player_id,))
         except sqlite3.Error as err:
             db_log.error(f"Database error caught <remove {player_id}>:  {err}")

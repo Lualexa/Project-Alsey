@@ -140,30 +140,46 @@ def init_bot(watchers):
                             +f"``````Reason: {err}```"), mention_author=False, ephemeral=True)
     
     @client.hybrid_command(description="remove target from blacklist")
-    async def remove(ctx: Context, player_id:int):
+    async def remove(ctx: Context, player_id:str):
         global db
-        target = db.get_target(player_id)
 
-        tname = target["known_name"]
-        treason = target["reason"]
-        target_info = (f"Player_id:       {player_id}\n"+
-                       f"Name:            {tname}\n"+
-                       f"Targeted_Reason: {treason}")
-
-        if not target:
-            await ctx.reply(("```diff\n-Failed to remove target``````"
-                            +f"PLayer ID: {player_id}"
-                            +f"``````Reason: This player isn't exist in blacklist, cannot be removed.```"), mention_author=False, ephemeral=True)
+        if player_id == "all":
+            db.remove_target(all=True)
+            await ctx.reply("```diff\n+Sucess to remove all targets```", mention_author=False, ephemeral=True)
             return
+
+        ids = player_id.split(",")
+        targets_info = ""
+
+        for pid in ids:
+            target = db.get_target(int(pid))
+
+            if not target:
+                await ctx.reply(("```diff\n-Failed to remove target``````"
+                                +f"PLayer ID: {pid}"
+                                +f"``````Reason: This player isn't exist in blacklist, cannot be removed.```"), mention_author=False, ephemeral=True)
+                continue
+
+            tname = target["known_name"]
+            treason = target["reason"]
+            target_info = (f"Player_id:       {pid}\n"+
+                           f"Name:            {tname}\n"+
+                           f"Targeted_Reason: {treason}")
+
+            sucess, err = db.remove_target(pid)
+
+            if sucess:
+                targets_info += "```"+target_info+"```"
+            else:
+                await ctx.reply(("```diff\n-Failed to remove target``````"
+                                +target_info
+                                +f"``````Reason: {err}```"), mention_author=False, ephemeral=True)
         
-        sucess, err = db.remove_target(player_id)
-        if sucess:
-            await ctx.reply(("```diff\n+Sucess to remove target``````"
-                            +target_info+"```"), mention_author=False, ephemeral=True)
-        else:
-            await ctx.reply(("```diff\n-Failed to remove target``````"
-                            +target_info
-                            +f"``````Reason: {err}```"), mention_author=False, ephemeral=True)
+        if targets_info:
+            await ctx.reply(("```diff\n+Sucess to remove targets```"
+                            +targets_info), mention_author=False, ephemeral=True)
+        
+
     
     @client.hybrid_command(description="edit the target's info from blacklist")
     async def edit(ctx: Context, player_id:int, info:str):
