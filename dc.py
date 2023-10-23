@@ -67,12 +67,11 @@ def init_bot(watchers):
                 message += "Connected\n"
             else: message += "Disconnected\n"
 
-            if len(watcher.lobbies) == 0:
-                message += "    \____ `zzZ` // (no lobbies)\n"
-                continue
-
+            lobby_counter = 0
             for lobby in watcher.lobbies.values():
                 if not lobby.connected: continue
+
+                lobby_counter += 1
                 message += f"    \____ <{lobby.game_id}>  "
 
                 players, guests = (0,0)
@@ -80,6 +79,9 @@ def init_bot(watchers):
                     if player[0] > 0: players += 1
                     elif player[0] == -1: guests += 1
                 else: message += f"players: {players}, guests: {guests}\n"
+            
+            if lobby_counter == 0:
+                message += "    \____ `zzZ` // (no lobbies)\n"
 
         await ctx.reply("```js\n"+message+"```", mention_author=False)
 
