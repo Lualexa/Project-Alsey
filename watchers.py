@@ -7,10 +7,10 @@ from threading import Thread, Lock
 import packets, database
 
 
+# Slay.one servers
 regions = ("EU", "NA", "AS")
 servers = ("54.37.204.175","51.79.86.227","51.79.251.73")
 def init_watchers(): return [Server_Watcher(i) for i in range(len(servers))]
-
 
 # Define lobby client header
 lobby_client_header = {
@@ -80,7 +80,6 @@ class Server_Watcher:
             pkt = self.pkt_buffer[0]
             self.pkt_buffer.pop(0)
         return pkt
-
     
     # Request and return the gamelist
     def get_game_list(self, delay=0.01, timeout=0.3):
@@ -135,7 +134,6 @@ class Lobby_Watcher:
 
         # Lobby info
         self.players = {}
-
 
         # Functionality
         self.log = logger
@@ -229,6 +227,9 @@ class Lobby_Watcher:
 
     def __on_error(self, ws, err):
         if type(err) == SystemExit: raise err
+        if type(err) == websocket.WebSocketConnectionClosedException:
+            self.__ws.close()
+            return
         self.log.error(self.log_fmt(traceback.format_exc()))
         self.__ws.close()
 
