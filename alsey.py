@@ -52,45 +52,45 @@ def main():
 def thread_controller(log):
     gL_interval = 0
     while True:
-        for watcher in server_watchers:
-            # Check if watcher is connected
-            if not watcher.connected:
-                if watcher.thread:
-                    watcher.thread.join()
-                watcher.connect()
-                continue
+        # for watcher in server_watchers:
+        #     # Check if watcher is connected
+        #     if not watcher.connected:
+        #         if watcher.thread:
+        #             watcher.thread.join()
+        #         watcher.connect()
+        #         continue
             
-            # Look for any lobbies to terminate
-            terminated = []
-            for lobby in watcher.lobbies.values():
-                if not lobby.has_joined():
-                    lobby.disconnect()
-                    terminated.append(lobby.game_id)
-                elif not lobby.connected:
-                    if lobby.timeout > 0:
-                        lobby.timeout -= 1
-                        continue
+        #     # Look for any lobbies to terminate
+        #     terminated = []
+        #     for lobby in watcher.lobbies.values():
+        #         if not lobby.has_joined():
+        #             lobby.disconnect()
+        #             terminated.append(lobby.game_id)
+        #         elif not lobby.connected:
+        #             if lobby.timeout > 0:
+        #                 lobby.timeout -= 1
+        #                 continue
                     
-                    lobby.thread.join()
-                    terminated.append(lobby.game_id)
+        #             lobby.thread.join()
+        #             terminated.append(lobby.game_id)
             
-            # Delete terminated lobbies
-            for lobby_id in terminated:
-                del watcher.lobbies[lobby_id]
+        #     # Delete terminated lobbies
+        #     for lobby_id in terminated:
+        #         del watcher.lobbies[lobby_id]
 
-            # Join lobbies in the game list
-            if gL_interval == 0:
-                for game in watcher.get_game_list():
-                    if game["id"] not in watcher.lobbies:
-                        watcher.join_lobby(game["id"])
+        #     # Join lobbies in the game list
+        #     if gL_interval == 0:
+        #         for game in watcher.get_game_list():
+        #             if game["id"] not in watcher.lobbies:
+        #                 watcher.join_lobby(game["id"])
 
-            # Ping server
-            watcher.send("ping")
+        #     # Ping server
+        #     watcher.send("ping")
             
-            if (gL_interval := gL_interval+1) > 4:
-                gL_interval = 0
+        #     if (gL_interval := gL_interval+1) > 4:
+        #         gL_interval = 0
 
-        # Ping delay
+        # # Ping delay
         time.sleep(2.5)
 
 

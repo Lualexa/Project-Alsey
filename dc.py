@@ -1,10 +1,14 @@
-import discord, threading, asyncio, logging
+import database, discord, threading, asyncio, logging, math
 from time import perf_counter
-from discord.ext.commands import Bot, Context, HelpCommand
+from discord.ext.commands import Bot, Context
+from discord.ui import View, Button, Select
+from discord import Embed, SelectOption
 
 # Discord Logger
 log = logging.getLogger("DISCORD")
 log.setLevel(logging.DEBUG)
+
+start = perf_counter()
 
 # Discord client Wrapper
 class discordBot:
@@ -19,13 +23,6 @@ class discordBot:
             command_prefix = "!",
             help_command = None,
             intents = intent)
-    
-    ## I have no idea what this is for plz explain it flash
-    # async def start(self):
-    #     def __client_loop():
-    #         async def __io_run(): await self.client.start(self.token)
-    #         asyncio.run(__io_run())
-    #     threading.Thread(target=__client_loop, daemon=True).start()
     
     def run(self):
         threading.Thread(target=self.client.run, args=[self.token], kwargs={"log_handler":None}, daemon=True).start()
@@ -45,20 +42,42 @@ def init_bot(watchers):
     
     @client.event
     async def on_ready():
+        global db
+        db = database.Pls_name_this_cls_xD()
         log.info(f"{client.user.name} connected to discord")
-
-    @client.command() # PING
-    async def ping(ctx: Context):
-        await ctx.reply(f"`Latency:  {int(client.latency*1000)}ms`", mention_author=False)
     
-    @client.command() # UPTIME
+    @client.event
+    async def on_command_error(ctx: Context, err: Exception):
+        await ctx.reply("```diff\n-Commands Error``````"+"Reason: "+err.__str__()+"```", mention_author=False, ephemeral=True)
+
+    @client.command() # For syncing application commands in guilds
+    async def tree_sync(ctx: Context):
+        try:
+            synced_cmd = await client.tree.sync()
+        except Exception as e:
+            await ctx.reply(("```diff\n-Failed to sync application commands``````"+
+                             f"Reason: {e}```"), mention_author=False)
+            log.error(f"tree_sync() error caught: {e}")
+            return
+
+        notif = f"{client.user.name} has synced {len(synced_cmd)} commands"
+        log.info(notif)
+
+        await ctx.reply(("```diff\n+Success to sync application commands``````"
+                         +notif+"```"), mention_author=False, ephemeral=True)
+
+    @client.hybrid_command(description="get the delay of between you and bot") # PING
+    async def ping(ctx: Context):
+        await ctx.reply(f"`Latency:  {int(client.latency*1000)}ms`", mention_author=False, ephemeral=True)
+    
+    @client.hybrid_command(description="get the online duration of bot") # UPTIME
     async def uptime(ctx: Context):
-        days, rem = divmod(int(perf_counter()), 86400)
+        days, rem = divmod(int(perf_counter()-start), 86400)
         hours, rem = divmod(rem, 3600)
         mins, secs = divmod(rem, 60)
-        await ctx.reply(f"`Uptime:  {days}d:{hours}h:{mins}m:{secs}s`", mention_author=False)
+        await ctx.reply(f"`Uptime:  {days}d:{hours}h:{mins}m:{secs}s`", mention_author=False, ephemeral=True)
     
-    @client.command() # STATUS
+    @client.hybrid_command(description="get the status of lobbies connection") # STATUS
     async def status(ctx: Context):
         message = ""
         for watcher in watchers:
@@ -83,6 +102,312 @@ def init_bot(watchers):
             if lobby_counter == 0:
                 message += "    \____ `zzZ` // (no lobbies)\n"
 
-        await ctx.reply("```js\n"+message+"```", mention_author=False)
+        await ctx.reply("```js\n"+message+"```", mention_author=False, ephemeral=True)
+    
+    @client.hybrid_command(description="get the blacklist of all the targeted players")
+    async def blacklist(ctx: Context):
+        embed, view, info = generate_blacklist(ctx.author.id)
+        msg = await ctx.reply(embed=embed, view=view, mention_author=False, ephemeral=True)
+
+        if ctx.author.id in embeds:
+            try: await embeds[ctx.author.id]["msg"].delete()
+            except: pass
+
+        embeds[ctx.author.id] = {
+            "msg": msg,
+            "page": info["page"],
+            "total": info["total"]
+        }
+    
+    @client.hybrid_command(description="add target into blacklist")
+    async def add(ctx: Context, player_id:int, name:str, reason:str=""):
+        global db
+        sucess, err = db.add_target((player_id, name, reason))
+
+        target_info = (f"Player_id:       {player_id}\n"+
+                       f"Name:            {name}\n"+
+                       f"Targeted_Reason: {reason}")
+
+        if sucess:
+            await ctx.reply(("```diff\n+Sucess to add target``````"
+                            +target_info+"```"), mention_author=False, ephemeral=True)
+        else:
+            if "UNIQUE" in err.__str__():
+                err = "Target has already been added in blacklist."
+
+            await ctx.reply(("```diff\n-Failed to add target``````"
+                            +target_info
+                            +f"``````Reason: {err}```"), mention_author=False, ephemeral=True)
+    
+    @client.hybrid_command(description="remove target from blacklist")
+    async def remove(ctx: Context, player_id:int):
+        global db
+        target = db.get_target(player_id)
+
+        tname = target["known_name"]
+        treason = target["reason"]
+        target_info = (f"Player_id:       {player_id}\n"+
+                       f"Name:            {tname}\n"+
+                       f"Targeted_Reason: {treason}")
+
+        if not target:
+            await ctx.reply(("```diff\n-Failed to remove target``````"
+                            +f"PLayer ID: {player_id}"
+                            +f"``````Reason: This player isn't exist in blacklist, cannot be removed.```"), mention_author=False, ephemeral=True)
+            return
+        
+        sucess, err = db.remove_target(player_id)
+        if sucess:
+            await ctx.reply(("```diff\n+Sucess to remove target``````"
+                            +target_info+"```"), mention_author=False, ephemeral=True)
+        else:
+            await ctx.reply(("```diff\n-Failed to remove target``````"
+                            +target_info
+                            +f"``````Reason: {err}```"), mention_author=False, ephemeral=True)
+    
+    @client.hybrid_command(description="edit the target's info from blacklist")
+    async def edit(ctx: Context, player_id:int, info:str):
+        global db
+        target = db.get_target(player_id)
+        info = info.split(",")
+        name = info[0]
+        reason = info[1]
+
+        if not target:
+            await ctx.reply(("```diff\n-Failed to edit target's info``````"
+                            +f"PLayer ID: {player_id}"
+                            +f"``````Reason: This player isn't exist in blacklist, cannot be edited.```"), mention_author=False, ephemeral=True)
+            return
+
+        tname = target["known_name"]
+        treason = target["reason"]
+        
+        name = tname if name == "" else name
+        reason = treason if reason == "" else "" if reason == "none" else reason
+
+        sucess, err = db.edit_target(player_id, (name, reason))
+        if sucess:
+            target_info = (f"Player_id:       {player_id}\n"+
+                           f"Name:            {name}\n"+
+                           f"Targeted_Reason: {reason}")
+            await ctx.reply(("```diff\n+Sucess to edit target's info``````"
+                            +target_info+"```"), mention_author=False, ephemeral=True)
+        else:
+            target_info = (f"Player_id:       {player_id}\n"+
+                           f"Name:            {tname}\n"+
+                           f"Targeted_Reason: {treason}")
+            await ctx.reply(("```diff\n-Failed to edit target's info``````"
+                            +target_info
+                            +f"``````Reason: {err}```"), mention_author=False, ephemeral=True)
 
     return new_bot
+
+embeds = {}
+TARGETS_PER_EMBED = 5
+
+def generate_blacklist(user_id: int, page:int=None):
+    global db
+    blacklist = db.get_target(all=True)
+    targets_sum = blacklist.__len__()
+    total_pages = math.ceil(targets_sum/TARGETS_PER_EMBED)
+
+    embed = Embed(
+        title=f"Blacklist ({targets_sum})",
+        description="Here are all the targeted players",
+        color=None)
+
+    view = View()
+    view.timeout = None
+
+    if (
+        not page
+        or page+1 > total_pages
+    ):
+        page = 0
+    
+    for i in range(TARGETS_PER_EMBED):
+        num = i+(page*TARGETS_PER_EMBED)
+        if num >= targets_sum:
+            break
+
+        target = blacklist[num]
+        id = target["player_id"]
+        name = target["known_name"]
+        reason = target["reason"]
+
+        embed.add_field(name=f"",
+                        value=(f"**``{num}.`` [{id}](https://eu.slay.one:3000/user/{id}/)**\n"+
+                                f"Target's name is ``{name}``. "+(
+                                f"Reason for being targeted is {reason}. " if reason != "" else "")), inline=False)
+    
+    if total_pages == 0:
+        embed.add_field(name="", value="No player is being targeted so far")
+    
+    embed.set_footer(text=f"Page {page+1 if total_pages != 0 else 0}/{total_pages}")
+
+    view.add_item(PreviousPage(user_id, True if page == 0 else False))
+    view.add_item(NextPage(user_id, True if page == total_pages-1 else False))
+    view.add_item(RefreshPage(user_id))
+    view.add_item(Pages(user_id, page, total_pages))
+
+    return embed, view, {
+        "page": page,
+        "total": total_pages
+    }
+
+class RefreshPage(Button):
+    def __init__(self, id):
+        super().__init__(
+            custom_id = str(id)+"r",
+            style = discord.ButtonStyle.blurple,
+            emoji = "\U0001F504",
+            row = 0
+        )
+    
+    async def callback(self, itr: discord.Interaction):
+        id = int(self.custom_id.replace("r", ""))
+        if itr.user.id != id:
+            await itr.response.send_message(("```diff\n-Permission Denied``````"
+                                             +"Reason: You aren't the owner of this UI```"),ephemeral=True)
+            return
+        ui = embeds[id]
+
+        embed, view, info = generate_blacklist(id)
+
+        try: await ui["msg"].edit(embed=embed, view=view)
+        except: pass
+        else: await itr.response.defer()
+
+        embeds[id] = {
+            "msg": ui["msg"],
+            "page": info["page"],
+            "total": info["total"]
+        }
+
+class NextPage(Button):
+    def __init__(self, id, disabled):
+        super().__init__(
+            custom_id = str(id)+"n",
+            style = discord.ButtonStyle.blurple,
+            emoji = "\U000025B6",
+            disabled = disabled,
+            row = 0
+        )
+
+    async def callback(self, itr: discord.Interaction):
+        id = int(self.custom_id.replace("n", ""))
+        if itr.user.id != id:
+            await itr.response.send_message(("```diff\n-Permission Denied``````"
+                                             +"Reason: You aren't the owner of this UI```"),ephemeral=True)
+            return
+        ui = embeds[id]
+
+        if ui["page"]+1 != ui["total"]:
+            ui["page"] += 1
+
+        embed, view, info = generate_blacklist(id, ui["page"])
+
+        try: await ui["msg"].edit(embed=embed, view=view)
+        except: pass
+        else: await itr.response.defer()
+
+        embeds[id] = {
+            "msg": ui["msg"],
+            "page": info["page"],
+            "total": info["total"]
+        }
+
+class PreviousPage(Button):
+    def __init__(self, id: int, disabled):
+        super().__init__(
+            custom_id = str(id)+"p",
+            style = discord.ButtonStyle.blurple,
+            emoji = "\U000025C0",
+            disabled = disabled,
+            row = 0
+        )
+    async def callback(self, itr: discord.Interaction):
+        id = int(self.custom_id.replace("p", ""))
+        if itr.user.id != id:
+            await itr.response.send_message(("```diff\n-Permission Denied``````"
+                                             +"Reason: You aren't the owner of this UI```"),ephemeral=True)
+            return
+        ui = embeds[id]
+
+        if ui["page"] != 0:
+            ui["page"] -= 1
+
+        embed, view, info = generate_blacklist(id, ui["page"])
+
+        try: await ui["msg"].edit(embed=embed, view=view)
+        except: pass
+        else: await itr.response.defer()
+
+        embeds[id] = {
+            "msg": ui["msg"],
+            "page": info["page"],
+            "total": info["total"]
+        }
+
+def get_page_options(page: int, total: int, surround: int):
+    options = []
+    options.append(SelectOption(
+        label="1",
+        value=str(0),
+        emoji= "\U0001F4CD" if 1 == page else None
+    ))
+    
+    for p in range(page - surround, page + surround + 1):
+        if 1 <= p <= total:
+            options.append(SelectOption(
+                label=str(p),
+                value=str(p-1),
+                emoji= "\U0001F4CD" if p == page else None
+            ))
+
+    aset = set()
+    def __pro(opt: SelectOption) -> SelectOption:
+        aset.add(opt.value)
+        return opt
+
+    if total != 1 and total != 0:
+        options.append(SelectOption(
+            label=str(total),
+            value=str(total-1),
+            emoji= "\U0001F4CD" if total == page else None
+        ))
+
+    return [__pro(opt) for opt in options if opt.value not in aset]
+
+class Pages(Select):
+    def __init__(self, id, page, total):
+        opts = get_page_options(page+1, total, 3)
+        super().__init__(
+            custom_id = str(id)+"s",
+            options = opts,
+            placeholder = "Pages Select Option",
+            disabled = True if total == 1  or total == 0 else False,
+            row = 1
+        )
+    
+    async def callback(self, itr: discord.Interaction):
+        id = int(self.custom_id.replace("s", ""))
+        if itr.user.id != id:
+            await itr.response.send_message(("```diff\n-Permission Denied``````"
+                                             +"Reason: You aren't the owner of this UI```"),ephemeral=True)
+            return
+        ui = embeds[id]
+
+        ui["page"] = int(self.values[0])
+
+        embed, view, info = generate_blacklist(id, ui["page"])
+
+        try: await ui["msg"].edit(embed=embed, view=view)
+        except: pass
+        else: await itr.response.defer()
+
+        embeds[id] = {
+            "msg": ui["msg"],
+            "page": info["page"],
+            "total": info["total"]
+        }

@@ -16,6 +16,9 @@ def initialise():
         return False
     return True
 
+def dict_factory(cursor, row):
+    columns = [col[0] for col in cursor.description]
+    return {key: value for key, value in zip(columns, row)}
 
 
 # Database connection class (not to be shared by threads)
@@ -36,7 +39,7 @@ class NewConnection:
         else: self.conn.commit()
 
     
-    def __dict_factory(cursor, row):
+    def __dict_factory(self, cursor, row):
         columns = [col[0] for col in cursor.description]
         return {key: value for key, value in zip(columns, row)}
         
@@ -53,15 +56,45 @@ class NewConnection:
         except sqlite3.Error as err:
             db_log.error(f"Database error caught <{player}, {msg}>:  {err}")
         else: self.conn.commit()
+
+class Pls_name_this_cls_xD:
+    def __init__(self) -> None:
+        self.conn = sqlite3.connect("data/alsey.data.db")
+        self.conn.row_factory = dict_factory
     
+    def add_target(self, target:tuple):
+        try:
+            self.conn.cursor().execute("""INSERT INTO blacklist
+                (player_id, known_name, reason)
+                VALUES (?,?,?)""", target)
+        except sqlite3.Error as err:
+            db_log.error(f"Database error caught <add {target}>:  {err}")
+            return False, err
+        else: self.conn.commit()
+        return True, None
+    
+    def get_target(self, player_id:int=None, *, all:bool=False) -> dict | list:
+        try:
+            if all: return self.conn.cursor().execute("SELECT * FROM blacklist").fetchall()
 
-
-
-
-
-
-
-
-
-
-
+            return self.conn.cursor().execute("SELECT * FROM blacklist WHERE player_id = ?", (player_id,)).fetchone()
+        except sqlite3.Error as err:
+            db_log.error(f"Database error caught <get {player_id}>:  {err}")
+    
+    def remove_target(self, player_id: int):
+        try:
+            self.conn.cursor().execute("DELETE FROM blacklist WHERE player_id = ?", (player_id,))
+        except sqlite3.Error as err:
+            db_log.error(f"Database error caught <remove {player_id}>:  {err}")
+            return False, err
+        else: self.conn.commit()
+        return True, None
+    
+    def edit_target(self, player_id:int, info:tuple):
+        try:
+            self.conn.cursor().execute("UPDATE blacklist SET known_name=?, reason=? WHERE player_id=?", info+(player_id,))
+        except sqlite3.Error as err:
+            db_log.error(f"Database error caught <edit {player_id}, {info}>:  {err}")
+            return False, err
+        else: self.conn.commit()
+        return True, None

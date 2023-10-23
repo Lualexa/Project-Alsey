@@ -24,5 +24,5 @@ CREATE TABLE IF NOT EXISTS blacklist (
     player_id INTEGER UNIQUE NOT NULL,
     known_name TEXT NOT NULL,
     reason TEXT NOT NULL DEFAULT '',
-    timestamp INTEGER NOT NULL DEFAULT (cast(strftime('%s','now') as int)),
+    timestamp INTEGER NOT NULL DEFAULT (cast(strftime('%s','now') as int))
 );
