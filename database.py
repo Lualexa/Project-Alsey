@@ -22,8 +22,6 @@ def initialise():
 
 
 
-
-
 # Lobby Database connection class (not to be shared by threads)
 class NewConnection:
     def __init__(self, server_id:int, game_id:int):
@@ -58,6 +56,7 @@ class NewConnection:
         pass
 
 
+# Discord bot DB connection class
 class DiscordDBConnection:
     def __init__(self) -> None:
         self.conn = sqlite3.connect("data/alsey.data.db")
@@ -70,12 +69,11 @@ class DiscordDBConnection:
     # =================================================================================
     def add_target(self, target:tuple):
         try: self.conn.cursor().execute("""INSERT INTO blacklist
-            (player_id, known_name, reason) VALUES (?,?,?)""", target)
+            (player_id, name, reason) VALUES (?,?,?)""", target)
         except sqlite3.IntegrityError as err:
             return False
         except sqlite3.Error as err:
-            db_log.error(f"Database error caught <add {target}>:  {err}")
-            return None
+            return db_log.error(f"Database error caught <add {target}>:  {err}")
         else: self.conn.commit()
         return True
     
@@ -95,17 +93,21 @@ class DiscordDBConnection:
             if all: return cur.execute("DELETE FROM blacklist").fetchall()
             cur.execute("DELETE FROM blacklist WHERE player_id = ?", (player_id,))
         except sqlite3.Error as err:
-            db_log.error(f"Database error caught <remove {player_id}>:  {err}")
-            return False, err
+            return db_log.error(f"Database error caught <remove {player_id}>:  {err}")
         else: self.conn.commit()
-        return True, None
+        return True
     
 
-    def edit_target(self, player_id:int, info:tuple):
-        try:
-            self.conn.cursor().execute("UPDATE blacklist SET known_name=?, reason=? WHERE player_id=?", info+(player_id,))
+    def edit_target(self, player_id:int, name:str, reason:str):
+        updated_fields, data = ("", ())
+        if name: updated_fields, data = updated_fields+"name=?, ", data+(name,)
+        if reason: updated_fields, data = updated_fields+"reason=?", data+(reason,)
+        if not updated_fields: return False
+
+        try: # NEVER EVER EVER EVER inject data into an SQL query using the method I did here (SQL injection attacks)
+            self.conn.cursor().execute(f"UPDATE blacklist SET {updated_fields} WHERE player_id=?", data+(player_id,))
         except sqlite3.Error as err:
-            db_log.error(f"Database error caught <edit {player_id}, {info}>:  {err}")
-            return False, err
+            db_log.error(f"Database error caught <edit {player_id}, {name}, {reason}>:  {err}")
+            return
         else: self.conn.commit()
-        return True, None
+        return True

@@ -1,6 +1,7 @@
 import database, threading, asyncio, logging, traceback, math
 from time import perf_counter
 from discord.ext.commands import Bot, Context
+from discord.ext.commands import errors as DiscordErrors
 from discord.ui import View, Button, Select
 from discord import Interaction, Intents, Embed, SelectOption, ButtonStyle
 
@@ -46,6 +47,8 @@ def init_bot(watchers):
     
     @client.event
     async def on_command_error(ctx: Context, err: Exception):
+        if isinstance(err, DiscordErrors.CommandNotFound): return
+
         await ctx.reply(f"```diff\n-Command Error: {err}```", mention_author=False, ephemeral=True)
         try: raise err
         except Exception:
@@ -127,16 +130,13 @@ def init_bot(watchers):
     # Add a player to the blacklist
     @client.hybrid_command(description="Add a player to the blacklist")
     async def add(ctx: Context, player_id:int, name:str, reason:str=""):
-        target_info = (
-            f"Player_id:       {player_id}\n"+
-            f"Name:            {name}\n"+
-            f"Targeted_Reason: {reason}")
+        target_info = f"<{player_id}> {name} - {reason}"
 
         if (sucess := db.add_target((player_id, name, reason))):
-              msg = f"+Sucessfully added target\n{target_info}"
+              msg = f"+ Sucessfully added target\n{target_info}"
         elif sucess == False:
-              msg =  "-Target has already been added to the blacklist"
-        else: msg =  "-An internal error occured in the database"
+              msg =  "- Target has already been added to the blacklist"
+        else: msg =  "- An internal error occured in the database"
 
         await ctx.reply((f"```diff\n{msg}```"), mention_author=False, ephemeral=True)
     
@@ -147,84 +147,49 @@ def init_bot(watchers):
         # This is fine for testing but in production we should probably not allow this
         if player_id == "all":
             db.remove_target(all=True)
-            await ctx.reply("```diff\n+Sucess to remove all targets```", mention_author=False, ephemeral=True)
+            await ctx.reply("```diff\n+ Sucessfully removed all targets```", mention_author=False, ephemeral=True)
             return
 
-        ids = player_id.split(",")
         targets_info = ""
-
-        for pid in ids:
-            target = db.get_target(int(pid))
-
-            if not target:
-                await ctx.reply(("```diff\n-Failed to remove target``````"
-                                +f"PLayer ID: {pid}"
-                                +f"``````Reason: This player isn't exist in blacklist, cannot be removed.```"), mention_author=False, ephemeral=True)
+        for pid in player_id.split(","):
+            if not (target := db.get_target(int(pid))):
+                await ctx.reply((f"```diff\n-Player {pid} does not exist```"), mention_author=False, ephemeral=True)
                 continue
 
-            tname = target["known_name"]
-            treason = target["reason"]
-            target_info = (f"Player_id:       {pid}\n"+
-                           f"Name:            {tname}\n"+
-                           f"Targeted_Reason: {treason}")
-
-            sucess, err = db.remove_target(pid)
-
-            if sucess:
-                targets_info += "```"+target_info+"```"
-            else:
-                await ctx.reply(("```diff\n-Failed to remove target``````"
-                                +target_info
-                                +f"``````Reason: {err}```"), mention_author=False, ephemeral=True)
+            if db.remove_target(pid):
+                targets_info += f"<{pid}> {target['name']} - {target['reason']}\n"
+            else: await ctx.reply((f"```diff\n- Failed to remove player {pid} due to to an internal error```"), mention_author=False, ephemeral=True)
         
         if targets_info:
-            await ctx.reply(("```diff\n+Sucess to remove targets```"
-                            +targets_info), mention_author=False, ephemeral=True)
+            await ctx.reply((f"```diff\n+ Forgiven player(s):\n{targets_info}```"), mention_author=False, ephemeral=True)
         
 
-    
+    # Edit information about a blacklisted player
     @client.hybrid_command(description="edit the target's info from blacklist")
-    async def edit(ctx: Context, player_id:int, info:str):
-        global db
-        target = db.get_target(player_id)
-        info = info.split(",")
-        name = info[0]
-        reason = info[1]
-
-        if not target:
-            await ctx.reply(("```diff\n-Failed to edit target's info``````"
-                            +f"PLayer ID: {player_id}"
-                            +f"``````Reason: This player isn't exist in blacklist, cannot be edited.```"), mention_author=False, ephemeral=True)
+    async def edit(ctx: Context, player_id:int, name:str="", reason:str=""):
+        if not name and not reason:
+            await ctx.reply("```diff\n- No data to update, pass a new name and or a reason```", mention_author=False, ephemeral=True)
+            return
+        elif not (target := db.get_target(player_id)):
+            await ctx.reply((f"```diff\n- Player {player_id} not found in the blacklist```"), mention_author=False, ephemeral=True)
             return
 
-        tname = target["known_name"]
-        treason = target["reason"]
-        
-        name = tname if name == "" else name
-        reason = treason if reason == "" else "" if reason == "none" else reason
+        new_info = f"{name if name else target['name']} - {reason if reason else target['reason']}"
+        if db.edit_target(player_id, name, reason):
+            await ctx.reply(f"```diff\n+Sucessfully updated target info\nNew entry: <{player_id}> {new_info}```", mention_author=False, ephemeral=True)
+        else: await ctx.reply(("```diff\n- Failed updating the target entry due to an internal error```"), mention_author=False, ephemeral=True)
 
-        sucess, err = db.edit_target(player_id, (name, reason))
-        if sucess:
-            target_info = (f"Player_id:       {player_id}\n"+
-                           f"Name:            {name}\n"+
-                           f"Targeted_Reason: {reason}")
-            await ctx.reply(("```diff\n+Sucess to edit target's info``````"
-                            +target_info+"```"), mention_author=False, ephemeral=True)
-        else:
-            target_info = (f"Player_id:       {player_id}\n"+
-                           f"Name:            {tname}\n"+
-                           f"Targeted_Reason: {treason}")
-            await ctx.reply(("```diff\n-Failed to edit target's info``````"
-                            +target_info
-                            +f"``````Reason: {err}```"), mention_author=False, ephemeral=True)
 
+    # Return new discord bot object
     return new_bot
+
+
+
 
 embeds = {}
 TARGETS_PER_EMBED = 5
 
 def generate_blacklist(user_id: int, page:int=None):
-    global db
     blacklist = db.get_target(all=True)
     targets_sum = blacklist.__len__()
     total_pages = math.ceil(targets_sum/TARGETS_PER_EMBED)
@@ -237,30 +202,19 @@ def generate_blacklist(user_id: int, page:int=None):
     view = View()
     view.timeout = None
 
-    if (
-        not page
-        or page+1 > total_pages
-    ):
-        page = 0
+    if (not page or page+1 > total_pages): page = 0
     
     for i in range(TARGETS_PER_EMBED):
         num = i+(page*TARGETS_PER_EMBED)
-        if num >= targets_sum:
-            break
+        if num >= targets_sum: break
 
         target = blacklist[num]
-        id = target["player_id"]
-        name = target["known_name"]
-        reason = target["reason"]
-
-        embed.add_field(name=f"",
-                        value=(f"**``{num}.`` [{id}](https://eu.slay.one:3000/user/{id}/)**\n"+
-                                f"Target's name is ``{name}``. "+(
-                                f"Reason for being targeted is {reason}. " if reason != "" else "")), inline=False)
+        embed.add_field(name="", value=(
+            f"**``{num}.`` [<{target['player_id']}>](https://eu.slay.one:3000/user/{target['player_id']}/)** "+
+            f"{target['name']} - {target['reason'] if target['reason'] != '' else ''}"), inline=False)
     
     if total_pages == 0:
         embed.add_field(name="", value="No player is being targeted so far")
-    
     embed.set_footer(text=f"Page {page+1 if total_pages != 0 else 0}/{total_pages}")
 
     view.add_item(PreviousPage(user_id, True if page == 0 else False))
