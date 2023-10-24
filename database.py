@@ -71,13 +71,15 @@ class DiscordDBConnection:
     def add_target(self, target:tuple):
         try: self.conn.cursor().execute("""INSERT INTO blacklist
             (player_id, known_name, reason) VALUES (?,?,?)""", target)
+        except sqlite3.IntegrityError as err:
+            return False
         except sqlite3.Error as err:
             db_log.error(f"Database error caught <add {target}>:  {err}")
-            return False, err
+            return None
         else: self.conn.commit()
-        return True, None
+        return True
     
-    
+
     def get_target(self, player_id:int=None, *, all:bool=False):
         try:
             cur = self.conn.cursor()

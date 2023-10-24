@@ -1,14 +1,16 @@
-import database, discord, threading, asyncio, logging, math
+import database, threading, asyncio, logging, traceback, math
 from time import perf_counter
 from discord.ext.commands import Bot, Context
 from discord.ui import View, Button, Select
-from discord import Embed, SelectOption
+from discord import Interaction, Intents, Embed, SelectOption, ButtonStyle
 
 # Discord Logger
 log = logging.getLogger("DISCORD")
 log.setLevel(logging.DEBUG)
+process_start = perf_counter()
 
-start = perf_counter()
+# Database conn
+db = None
 
 # Discord client Wrapper
 class discordBot:
@@ -16,68 +18,71 @@ class discordBot:
         with open("bot_token.txt", "r") as token:
             self.token = token.read()
         
-        intent = discord.Intents.default()
+        intent = Intents.default()
         intent.message_content = True
-
         self.client = Bot(
             command_prefix = "!",
             help_command = None,
             intents = intent)
     
-    def run(self):
+    def run(self): # Run client
         threading.Thread(target=self.client.run, args=[self.token], kwargs={"log_handler":None}, daemon=True).start()
 
-
-    def close(self):
+    def close(self): # Safely close client
         asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)
 
 
-# ==========================================================
-#       Define event handlers and return new client
-# ==========================================================
+# Define event handlers and return new client
 def init_bot(watchers):
-
     new_bot = discordBot()
     client = new_bot.client
     
+    # Event Handling
     @client.event
     async def on_ready():
         global db
-        db = database.Pls_name_this_cls_xD()
+        db = database.DiscordDBConnection()
         log.info(f"{client.user.name} connected to discord")
     
     @client.event
     async def on_command_error(ctx: Context, err: Exception):
-        await ctx.reply("```diff\n-Commands Error``````"+"Reason: "+err.__str__()+"```", mention_author=False, ephemeral=True)
+        await ctx.reply(f"```diff\n-Command Error: {err}```", mention_author=False, ephemeral=True)
+        try: raise err
+        except Exception:
+            log.error("Command error: "+traceback.format_exc())
 
+
+    # ----------------------------------------------------------
+    #                        Commands
+    # ----------------------------------------------------------
     @client.command() # For syncing application commands in guilds
     async def tree_sync(ctx: Context):
-        try:
-            synced_cmd = await client.tree.sync()
-        except Exception as e:
-            await ctx.reply(("```diff\n-Failed to sync application commands``````"+
-                             f"Reason: {e}```"), mention_author=False)
-            log.error(f"tree_sync() error caught: {e}")
-            return
+        try: synced_cmds = await client.tree.sync()
+        except (HTTPException, CommandSyncFailure, TranslationError) as err:
+            await ctx.reply(("```diff\n-Failed to sync application commands\n Error: {err}```"), mention_author=False)
+            return log.error(f"Failed to sync commands: {err}")
+            
+        log.info((notif := f"Sucessfully synced {len(synced_cmds)} commands"))
+        await ctx.reply((f"```diff\n+{notif}```"), mention_author=False, ephemeral=True)
 
-        notif = f"{client.user.name} has synced {len(synced_cmd)} commands"
-        log.info(notif)
 
-        await ctx.reply(("```diff\n+Success to sync application commands``````"
-                         +notif+"```"), mention_author=False, ephemeral=True)
-
-    @client.hybrid_command(description="get the delay of between you and bot") # PING
+    # Test the current latency with discord
+    @client.hybrid_command(description="Test the current latency with discord")
     async def ping(ctx: Context):
         await ctx.reply(f"`Latency:  {int(client.latency*1000)}ms`", mention_author=False, ephemeral=True)
     
-    @client.hybrid_command(description="get the online duration of bot") # UPTIME
+
+    # Return Alsey's current uptime
+    @client.hybrid_command(description="Show Alsey's current uptime")
     async def uptime(ctx: Context):
         days, rem = divmod(int(perf_counter()-start), 86400)
         hours, rem = divmod(rem, 3600)
         mins, secs = divmod(rem, 60)
         await ctx.reply(f"`Uptime:  {days}d:{hours}h:{mins}m:{secs}s`", mention_author=False, ephemeral=True)
     
-    @client.hybrid_command(description="get the status of lobbies connection") # STATUS
+
+    # Get lobby connection status
+    @client.hybrid_command(description="Get lobby connection status")
     async def status(ctx: Context):
         message = ""
         for watcher in watchers:
@@ -85,64 +90,61 @@ def init_bot(watchers):
             if watcher.connected:
                 message += "Connected\n"
             else: message += "Disconnected\n"
-
+            
+            # Get lobby info
             lobby_counter = 0
             for lobby in watcher.lobbies.values():
                 if not lobby.connected: continue
+                else: lobby_counter += 1
 
-                lobby_counter += 1
                 message += f"    \____ <{lobby.game_id}>  "
-
                 players, guests = (0,0)
                 for player in lobby.players.values():
                     if player[0] > 0: players += 1
                     elif player[0] == -1: guests += 1
                 else: message += f"players: {players}, guests: {guests}\n"
-            
-            if lobby_counter == 0:
-                message += "    \____ `zzZ` // (no lobbies)\n"
+
+            # If lobby is empty
+            if lobby_counter == 0: message += "    \____ `zzZ` // (no lobbies)\n"
 
         await ctx.reply("```js\n"+message+"```", mention_author=False, ephemeral=True)
     
-    @client.hybrid_command(description="get the blacklist of all the targeted players")
+
+    # Show current blacklist
+    @client.hybrid_command(description="Show the global player blacklist")
     async def blacklist(ctx: Context):
         embed, view, info = generate_blacklist(ctx.author.id)
         msg = await ctx.reply(embed=embed, view=view, mention_author=False, ephemeral=True)
 
-        if ctx.author.id in embeds:
-            try: await embeds[ctx.author.id]["msg"].delete()
-            except: pass
-
+        if ctx.author.id in embeds: await embeds[ctx.author.id]["msg"].delete()
         embeds[ctx.author.id] = {
             "msg": msg,
             "page": info["page"],
             "total": info["total"]
         }
     
-    @client.hybrid_command(description="add target into blacklist")
+
+    # Add a player to the blacklist
+    @client.hybrid_command(description="Add a player to the blacklist")
     async def add(ctx: Context, player_id:int, name:str, reason:str=""):
-        global db
-        sucess, err = db.add_target((player_id, name, reason))
+        target_info = (
+            f"Player_id:       {player_id}\n"+
+            f"Name:            {name}\n"+
+            f"Targeted_Reason: {reason}")
 
-        target_info = (f"Player_id:       {player_id}\n"+
-                       f"Name:            {name}\n"+
-                       f"Targeted_Reason: {reason}")
+        if (sucess := db.add_target((player_id, name, reason))):
+              msg = f"+Sucessfully added target\n{target_info}"
+        elif sucess == False:
+              msg =  "-Target has already been added to the blacklist"
+        else: msg =  "-An internal error occured in the database"
 
-        if sucess:
-            await ctx.reply(("```diff\n+Sucess to add target``````"
-                            +target_info+"```"), mention_author=False, ephemeral=True)
-        else:
-            if "UNIQUE" in err.__str__():
-                err = "Target has already been added in blacklist."
-
-            await ctx.reply(("```diff\n-Failed to add target``````"
-                            +target_info
-                            +f"``````Reason: {err}```"), mention_author=False, ephemeral=True)
+        await ctx.reply((f"```diff\n{msg}```"), mention_author=False, ephemeral=True)
     
-    @client.hybrid_command(description="remove target from blacklist")
-    async def remove(ctx: Context, player_id:str):
-        global db
 
+    # Remove a player from the blacklist
+    @client.hybrid_command(description="Remove a player from blacklist")
+    async def remove(ctx: Context, player_id:str):
+        # This is fine for testing but in production we should probably not allow this
         if player_id == "all":
             db.remove_target(all=True)
             await ctx.reply("```diff\n+Sucess to remove all targets```", mention_author=False, ephemeral=True)
@@ -271,16 +273,20 @@ def generate_blacklist(user_id: int, page:int=None):
         "total": total_pages
     }
 
+
+# ==================================================================================================
+#                                 Discord Interactions handling
+# ==================================================================================================
 class RefreshPage(Button):
     def __init__(self, id):
         super().__init__(
             custom_id = str(id)+"r",
-            style = discord.ButtonStyle.blurple,
+            style = ButtonStyle.blurple,
             emoji = "\U0001F504",
             row = 0
         )
     
-    async def callback(self, itr: discord.Interaction):
+    async def callback(self, itr: Interaction):
         id = int(self.custom_id.replace("r", ""))
         if itr.user.id != id:
             await itr.response.send_message(("```diff\n-Permission Denied``````"
@@ -304,13 +310,13 @@ class NextPage(Button):
     def __init__(self, id, disabled):
         super().__init__(
             custom_id = str(id)+"n",
-            style = discord.ButtonStyle.blurple,
+            style = ButtonStyle.blurple,
             emoji = "\U000025B6",
             disabled = disabled,
             row = 0
         )
 
-    async def callback(self, itr: discord.Interaction):
+    async def callback(self, itr: Interaction):
         id = int(self.custom_id.replace("n", ""))
         if itr.user.id != id:
             await itr.response.send_message(("```diff\n-Permission Denied``````"
@@ -337,12 +343,12 @@ class PreviousPage(Button):
     def __init__(self, id: int, disabled):
         super().__init__(
             custom_id = str(id)+"p",
-            style = discord.ButtonStyle.blurple,
+            style = ButtonStyle.blurple,
             emoji = "\U000025C0",
             disabled = disabled,
             row = 0
         )
-    async def callback(self, itr: discord.Interaction):
+    async def callback(self, itr: Interaction):
         id = int(self.custom_id.replace("p", ""))
         if itr.user.id != id:
             await itr.response.send_message(("```diff\n-Permission Denied``````"
@@ -406,7 +412,7 @@ class Pages(Select):
             row = 1
         )
     
-    async def callback(self, itr: discord.Interaction):
+    async def callback(self, itr: Interaction):
         id = int(self.custom_id.replace("s", ""))
         if itr.user.id != id:
             await itr.response.send_message(("```diff\n-Permission Denied``````"
