@@ -1,9 +1,11 @@
-import database, threading, asyncio, logging, traceback, math
+import threading, asyncio, logging, traceback, math
 from time import perf_counter
 from discord.ext.commands import Bot, Context
 from discord.ext.commands import errors as DiscordErrors
 from discord.ui import View, Button, Select
 from discord import Interaction, Intents, Embed, SelectOption, ButtonStyle
+
+from database import db_handling
 
 # Discord Logger
 log = logging.getLogger("DISCORD")
@@ -16,7 +18,7 @@ db = None
 # Discord client Wrapper
 class discordBot:
     def __init__(self) -> None:
-        with open("bot_token.txt", "r") as token:
+        with open("discordbot/token.txt", "r") as token:
             self.token = token.read()
         
         intent = Intents.default()
@@ -42,7 +44,7 @@ def init_bot(watchers):
     @client.event
     async def on_ready():
         global db
-        db = database.DiscordDBConnection()
+        db = db_handling.DiscordDBConnection()
         log.info(f"{client.user.name} connected to discord")
     
     @client.event

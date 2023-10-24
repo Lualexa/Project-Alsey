@@ -1,5 +1,8 @@
-bot_token.txt
-.venv
 __pycache__
-logs
-data
+.venv
+.logs
+
+database/db
+*.db
+
+token.txt

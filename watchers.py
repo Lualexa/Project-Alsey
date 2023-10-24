@@ -4,7 +4,8 @@ from random import random
 from ssl import CERT_NONE
 from threading import Thread, Lock
 
-import packets, database
+from database import db_handling
+import packets
 
 
 # Slay.one servers
@@ -202,7 +203,7 @@ class Lobby_Watcher:
             
             # Open a database connection if one does not already exist
             if not self.__db_conn:
-                self.__db_conn = database.NewConnection(self.server, self.game_id)
+                self.__db_conn = db_handling.NewConnection(self.server, self.game_id)
                 if not self.__db_conn.conn: self.__ws.close()
             return
         
