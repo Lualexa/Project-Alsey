@@ -84,7 +84,7 @@ def init_bot(watchers):
     # Return Alsey's current uptime
     @client.hybrid_command(description="Show Alsey's current uptime")
     async def uptime(ctx: Context):
-        days, rem = divmod(int(perf_counter()), 86400)
+        days, rem = divmod(int(perf_counter() - process_start), 86400)
         hours, rem = divmod(rem, 3600)
         mins, secs = divmod(rem, 60)
         await reply(ctx, f"`Uptime:  {days}d:{hours}h:{mins}m:{secs}s`")
