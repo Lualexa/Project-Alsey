@@ -13,8 +13,12 @@ def initialise():
     db_log.setLevel(logging.DEBUG)
     
     try:
-        with open("schema.sql", "r") as schema:
-            sqlite3.connect("data/alsey.data.db").executescript(schema.read())
+        # Initialise data schema
+        with open("data.schema.sql", "r") as data_schema:
+            sqlite3.connect("data/alsey.data.db").executescript(data_schema.read())
+        # Initialize blacklist schema
+        with open("blacklist.schema.sql", "r") as blacklist_schema:
+            sqlite3.connect("data/alsey.blacklist.db").executescript(blacklist_schema.read())
     except (sqlite3.Error, FileNotFoundError) as err:
         db_log.critical(f"Database failed to start: {err}")
         return False
@@ -59,7 +63,7 @@ class NewConnection:
 # Discord bot DB connection class
 class DiscordDBConnection:
     def __init__(self) -> None:
-        self.conn = sqlite3.connect("data/alsey.data.db")
+        self.conn = sqlite3.connect("data/alsey.blacklist.db")
         self.conn.row_factory = dict_factory
     
     # Other stuff will go here
