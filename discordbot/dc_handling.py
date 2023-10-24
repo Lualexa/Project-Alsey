@@ -2,8 +2,9 @@ import threading, asyncio, logging, traceback, math
 from time import perf_counter
 from discord.ext.commands import Bot, Context
 from discord.ext.commands import errors as DiscordErrors
+from discord.app_commands import CommandSyncFailure, TranslationError
 from discord.ui import View, Button, Select
-from discord import Interaction, Intents, Embed, SelectOption, ButtonStyle
+from discord import Interaction, Intents, Embed, SelectOption, ButtonStyle, HTTPException
 
 from database import db_handling
 
@@ -24,7 +25,7 @@ class discordBot:
         intent = Intents.default()
         intent.message_content = True
         self.client = Bot(
-            command_prefix = "!",
+            command_prefix = "?",
             help_command = None,
             intents = intent)
     
@@ -51,10 +52,13 @@ def init_bot(watchers):
     async def on_command_error(ctx: Context, err: Exception):
         if isinstance(err, DiscordErrors.CommandNotFound): return
 
-        await ctx.reply(f"```diff\n-Command Error: {err}```", mention_author=False, ephemeral=True)
+        await reply(ctx, f"```diff\n-Command Error: {err}```")
         try: raise err
         except Exception:
             log.error("Command error: "+traceback.format_exc())
+
+    async def reply(ctx: Context, msg: str=None, *, embed: Embed=None, view: View=None):
+        await ctx.reply(msg, embed=embed, view=view, mention_author=False, ephemeral=True)
 
 
     # ----------------------------------------------------------
@@ -64,26 +68,26 @@ def init_bot(watchers):
     async def tree_sync(ctx: Context):
         try: synced_cmds = await client.tree.sync()
         except (HTTPException, CommandSyncFailure, TranslationError) as err:
-            await ctx.reply(("```diff\n-Failed to sync application commands\n Error: {err}```"), mention_author=False)
+            await reply(ctx, f"```diff\n-Failed to sync application commands\n Error: {err}```")
             return log.error(f"Failed to sync commands: {err}")
             
         log.info((notif := f"Sucessfully synced {len(synced_cmds)} commands"))
-        await ctx.reply((f"```diff\n+{notif}```"), mention_author=False, ephemeral=True)
+        await reply(ctx, f"```diff\n+{notif}```")
 
 
     # Test the current latency with discord
     @client.hybrid_command(description="Test the current latency with discord")
     async def ping(ctx: Context):
-        await ctx.reply(f"`Latency:  {int(client.latency*1000)}ms`", mention_author=False, ephemeral=True)
+        await reply(ctx, f"`Latency:  {int(client.latency*1000)}ms`")
     
 
     # Return Alsey's current uptime
     @client.hybrid_command(description="Show Alsey's current uptime")
     async def uptime(ctx: Context):
-        days, rem = divmod(int(perf_counter()-start), 86400)
+        days, rem = divmod(int(perf_counter()), 86400)
         hours, rem = divmod(rem, 3600)
         mins, secs = divmod(rem, 60)
-        await ctx.reply(f"`Uptime:  {days}d:{hours}h:{mins}m:{secs}s`", mention_author=False, ephemeral=True)
+        await reply(ctx, f"`Uptime:  {days}d:{hours}h:{mins}m:{secs}s`")
     
 
     # Get lobby connection status
@@ -112,14 +116,14 @@ def init_bot(watchers):
             # If lobby is empty
             if lobby_counter == 0: message += "    \____ `zzZ` // (no lobbies)\n"
 
-        await ctx.reply("```js\n"+message+"```", mention_author=False, ephemeral=True)
+        await reply(ctx, "```js\n"+message+"```")
     
 
     # Show current blacklist
     @client.hybrid_command(description="Show the global player blacklist")
     async def blacklist(ctx: Context):
         embed, view, info = generate_blacklist(ctx.author.id)
-        msg = await ctx.reply(embed=embed, view=view, mention_author=False, ephemeral=True)
+        msg = await reply(ctx, embed=embed, view=view)
 
         if ctx.author.id in embeds: await embeds[ctx.author.id]["msg"].delete()
         embeds[ctx.author.id] = {
@@ -140,46 +144,46 @@ def init_bot(watchers):
               msg =  "- Target has already been added to the blacklist"
         else: msg =  "- An internal error occured in the database"
 
-        await ctx.reply((f"```diff\n{msg}```"), mention_author=False, ephemeral=True)
+        await reply(ctx, f"```diff\n{msg}```")
     
 
     # Remove a player from the blacklist
     @client.hybrid_command(description="Remove a player from blacklist")
     async def remove(ctx: Context, player_id:str):
         # This is fine for testing but in production we should probably not allow this
-        if player_id == "all":
-            db.remove_target(all=True)
-            await ctx.reply("```diff\n+ Sucessfully removed all targets```", mention_author=False, ephemeral=True)
-            return
+        # if player_id == "all":
+        #     db.remove_target(all=True)
+        #     await reply(ctx, "```diff\n+ Sucessfully removed all targets```")
+        #     return
 
         targets_info = ""
         for pid in player_id.split(","):
             if not (target := db.get_target(int(pid))):
-                await ctx.reply((f"```diff\n-Player {pid} does not exist```"), mention_author=False, ephemeral=True)
+                await reply(ctx, f"```diff\n-Player {pid} does not exist```")
                 continue
 
             if db.remove_target(pid):
                 targets_info += f"<{pid}> {target['name']} - {target['reason']}\n"
-            else: await ctx.reply((f"```diff\n- Failed to remove player {pid} due to to an internal error```"), mention_author=False, ephemeral=True)
+            else: await reply(ctx, f"```diff\n- Failed to remove player {pid} due to to an internal error```")
         
         if targets_info:
-            await ctx.reply((f"```diff\n+ Forgiven player(s):\n{targets_info}```"), mention_author=False, ephemeral=True)
+            await reply(ctx, f"```diff\n+ Forgiven player(s):\n{targets_info}```")
         
 
     # Edit information about a blacklisted player
     @client.hybrid_command(description="edit the target's info from blacklist")
     async def edit(ctx: Context, player_id:int, name:str="", reason:str=""):
         if not name and not reason:
-            await ctx.reply("```diff\n- No data to update, pass a new name and or a reason```", mention_author=False, ephemeral=True)
+            await reply(ctx, "```diff\n- No data to update, pass a new name and or a reason```")
             return
         elif not (target := db.get_target(player_id)):
-            await ctx.reply((f"```diff\n- Player {player_id} not found in the blacklist```"), mention_author=False, ephemeral=True)
+            await reply(ctx, f"```diff\n- Player {player_id} not found in the blacklist```")
             return
 
         new_info = f"{name if name else target['name']} - {reason if reason else target['reason']}"
         if db.edit_target(player_id, name, reason):
-            await ctx.reply(f"```diff\n+Sucessfully updated target info\nNew entry: <{player_id}> {new_info}```", mention_author=False, ephemeral=True)
-        else: await ctx.reply(("```diff\n- Failed updating the target entry due to an internal error```"), mention_author=False, ephemeral=True)
+            await reply(ctx, f"```diff\n+Sucessfully updated target info\nNew entry: <{player_id}> {new_info}```")
+        else: await reply(ctx, "```diff\n- Failed updating the target entry due to an internal error```")
 
 
     # Return new discord bot object
