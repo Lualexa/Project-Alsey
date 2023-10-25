@@ -3,6 +3,7 @@ from time import sleep
 from random import random
 from ssl import CERT_NONE
 from threading import Thread, Lock
+from queue import Queue
 
 from database import db_handling
 import packets
@@ -13,7 +14,11 @@ regions = ("EU", "NA", "AS")
 servers = ("54.37.204.175","51.79.86.227","51.79.251.73")
 def init_watchers(): return [Server_Watcher(i) for i in range(len(servers))]
 
-# Define lobby client header
+# Blacklisted notification queue
+blacklist_notifs = Queue(maxsize=20)
+blacklist = [1741846]
+
+# Lobby client header
 lobby_client_header = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/118.0",
     "Accept": "*/*", "Accept-Language": "en-US,en;q=0.5", "Accept-Encoding": "gzip, deflate, br",
@@ -179,8 +184,8 @@ class Lobby_Watcher:
     
     # Check if there are any human players in this lobby
     def has_players(self) -> bool:
-        for key in self.players:
-            if self.players[key][0] != 0: return True
+        for player in self.players.values():
+            if is_player(player[0]) != 0: return True
         return False
     
 
@@ -216,7 +221,9 @@ class Lobby_Watcher:
         elif pkt[0] == "chat":
             self.__db_conn.log_msg(self.players.get(pkt[1]), pkt[2])
         elif pkt[0] == "nP":
-            self.players[pkt[1]] = (id_int(pkt[16]), pkt[4], pkt[11])
+            self.players[pkt[1]] = ((player_id:=id_int(pkt[16])), pkt[4], pkt[11])
+            if is_player(player_id) and player_id in blacklist:
+                blacklist_notifs.put(self.players[pkt[1]] + (self.server, self.game_id))
         elif pkt[0] == "pL":
             del self.players[pkt[1]]
 
@@ -242,6 +249,10 @@ class Lobby_Watcher:
                 self.__db_conn.conn.close()
             exit(0)
 
+
+
+def is_player(player_id) -> bool:
+    return player_id != 0
 
 # Used because the id can be "undefined"
 def id_int(id_str:str) -> int:

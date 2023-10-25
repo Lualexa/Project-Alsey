@@ -1,5 +1,6 @@
 import time, logging, traceback, argparse
-from watchers import init_watchers
+
+from watchers import init_watchers, blacklist_notifs, regions
 from discordbot import dc_handling as dc
 from database import db_handling as db
 
@@ -71,21 +72,20 @@ def watcher_controller(log):
                     watcher.thread.join()
                 watcher.connect()
                 continue
+
+            # Run through blacklist notification queue
+            while not blacklist_notifs.empty():
+                print(blacklist_notifs.get())
             
             # Look for any lobbies to terminate
             terminated = []
             for lobby in watcher.lobbies.values():
-                if not lobby.has_joined():
-                    lobby.disconnect()
-                    terminated.append(lobby.game_id)
-                elif not lobby.connected:
-                    if lobby.timeout > 0:
-                        lobby.timeout -= 1
-                        continue
-                    
-                    lobby.thread.join()
-                    terminated.append(lobby.game_id)
-            
+                if not lobby.has_joined() or not lobby.connected:
+                    if lobby.timeout < 1:
+                        lobby.disconnect()
+                        terminated.append(lobby.game_id)
+                    else: lobby.timeout -= 1
+
             # Delete terminated lobbies
             for lobby_id in terminated:
                 del watcher.lobbies[lobby_id]
