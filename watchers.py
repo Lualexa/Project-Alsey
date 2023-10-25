@@ -109,12 +109,6 @@ class Server_Watcher:
 
     def __on_close(self, ws, code, msg):
         with self.__lock: self.connected = False
-
-        # Safely disconnect all lobbies
-        for lobby in list(self.lobbies.values()):
-            lobby.disconnect()
-        self.lobbies = {}
-
         self.log.info("Watcher disconnected")
         exit(0)
 

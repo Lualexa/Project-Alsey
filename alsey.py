@@ -1,4 +1,4 @@
-import time, logging, traceback
+import time, logging, traceback, argparse
 from watchers import init_watchers
 from discordbot import dc_handling as dc
 from database import db_handling as db
@@ -18,28 +18,40 @@ logging.basicConfig(level=logging.ERROR,
     ])
 
 
+# Globals
+server_watchers = init_watchers()
+discord_bot = None
 
-def main():
-    log = logging.getLogger("main")
+
+def main(args):
+    log = logging.getLogger("MAIN")
     log.setLevel(logging.DEBUG)
 
-    # Exit if database fails initialisation
-    if not db.initialise(): exit(1)
+    if args.discord == "off" and args.watcher == "off":
+        print("All modules are disabled, exiting\n")
+        raise SystemExit 
 
-    # Populate server watchers
-    global server_watchers
-    server_watchers = init_watchers()
+    # Exit if database fails initialisation
+    if not db.initialise(): raise SystemExit
 
     # Run the discord bot
-    global discord_bot
-    try: discord_bot = dc.init_bot(server_watchers)
-    except FileNotFoundError:
-        dc.log.critical("Discord token file not found")
-        exit(1)
-    else: discord_bot.run()
+    if not args.discord or args.discord == "on":
+        log.info("[Discord ON] - Discord bot operating")
+        global discord_bot
+        try: discord_bot = dc.init_bot(server_watchers)
+        except FileNotFoundError:
+            dc.log.critical("Discord token file not found")
+            raise SystemExit
+        else: discord_bot.run()
+    else: log.info("[Discord OFF] - Discord bot disabled")
 
-    # Start the thread controller
-    try: thread_controller(log)
+    try: # Start the thread controller
+        if not args.watcher or args.watcher == "prod":
+            watcher_controller(log)
+        elif args.watcher == "off":
+            log.info("[Discord DEBUG mode] - Slay.one watcher disabled")
+            while True: time.sleep(20)
+        else: lobby_controller(log, args.watcher)
     except (KeyboardInterrupt, SystemExit):
         safe_shutdown()
     except Exception as err:
@@ -47,8 +59,9 @@ def main():
         safe_shutdown()
 
 
-# Handles control of all regions (infinite loop)
-def thread_controller(log):
+# Handles control of all regions [PROD]
+def watcher_controller(log):
+    log.info("[Watcher PROD mode] - Watching every lobby")
     gL_interval = 0
     while True:
         for watcher in server_watchers:
@@ -93,13 +106,50 @@ def thread_controller(log):
         time.sleep(2.5)
 
 
+# Control a single lobby [DEBUG]
+def lobby_controller(log, lobby_addr):
+    log.info(f"[Watcher DEBUG mode] - Watching a specific lobby: <{lobby_addr}>")
+    try: # Error handling
+        if len((lobby_addr := lobby_addr.split(":"))) != 2: raise ValueError()
+        server_id, lobby_id = int(lobby_addr[0]), int(lobby_addr[1])
+    except ValueError:
+        log.error("Invalid lobby address")
+        raise SystemExit(1)
+    
+    if server_id > len(server_watchers)-1:
+        log.error(f"Server {server_id} does not exist")
+        raise SystemExit(1)
+    
+    watcher = server_watchers[server_id]
+    connected = False
+    while True:
+        if not connected:
+            watcher.join_lobby(lobby_id)
+            connected = True
+        elif not watcher.lobbies[lobby_id].connected: break
+        elif not watcher.lobbies[lobby_id].has_joined(): break
+            
+        time.sleep(5)
+    raise SystemExit(0)
+
+
 # Safely end all threads
 def safe_shutdown():
     for watcher in server_watchers:
         watcher.disconnect()
+
+        # Disconnect all lobbies
+        for lobby in list(watcher.lobbies.values()):
+            lobby.disconnect()
+        watcher.lobbies = {}
     
-    discord_bot.close()
+    if discord_bot:
+        discord_bot.close()
 
 
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-d", "--discord", help="Activate or deactivate the discord bot", choices=["on", "off"])
+    parser.add_argument("-w", "--watcher", help="Watcher mode: [prod, off, {region_id}:{game_id}")
+    main(parser.parse_args())
 

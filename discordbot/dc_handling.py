@@ -97,8 +97,8 @@ def init_bot(watchers):
         for watcher in watchers:
             message += f"\n------------------------------------------\n[{watcher.region}] "
             if watcher.connected:
-                message += "Connected\n"
-            else: message += "Disconnected\n"
+                message += "Watcher Connected\n"
+            else: message += "Watcher Disconnected\n"
             
             # Get lobby info
             lobby_counter = 0
