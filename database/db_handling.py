@@ -12,11 +12,9 @@ def initialise():
     db_log = logging.getLogger("database")
     db_log.setLevel(logging.DEBUG)
     
-    try:
-        # Initialise data schema
+    try: # Initialise database schemas
         with open("database/data.schema.sql", "r") as data_schema:
             sqlite3.connect("database/db/alsey.data.db").executescript(data_schema.read())
-        # Initialize blacklist schema
         with open("database/blacklist.schema.sql", "r") as blacklist_schema:
             sqlite3.connect("database/db/alsey.blacklist.db").executescript(blacklist_schema.read())
     except (sqlite3.Error, FileNotFoundError) as err:
@@ -77,7 +75,12 @@ class NewBlacklistConnection:
             return db_log.error(f"Database error caught <add {target}>:  {err}")
         else: self.conn.commit()
         return True
-    
+
+    def is_target(self, player_id:int=None) -> bool:
+        try: return bool(self.conn.cursor().execute(
+            "SELECT 1 FROM blacklist WHERE player_id = ?", (player_id,)).fetchone())
+        except sqlite3.Error as err:
+            db_log.error(f"Database error caught <get {player_id}>:  {err}")
 
     def get_target(self, player_id:int=None, *, all:bool=False):
         try:
