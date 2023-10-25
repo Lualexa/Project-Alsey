@@ -27,7 +27,7 @@ def initialise():
 
 
 # Lobby Database connection class (not to be shared by threads)
-class NewConnection:
+class NewDataConnection:
     def __init__(self, server_id:int, game_id:int):
         self.conn = sqlite3.connect("database/db/alsey.data.db")
         self.conn.row_factory = dict_factory
@@ -60,17 +60,14 @@ class NewConnection:
         pass
 
 
-# Discord bot DB connection class
-class DiscordDBConnection:
+
+# New connection for the blacklist lookup
+class NewBlacklistConnection:
     def __init__(self) -> None:
         self.conn = sqlite3.connect("database/db/alsey.blacklist.db")
         self.conn.row_factory = dict_factory
-    
-    # Other stuff will go here
 
-    # =================================================================================
-    #                         Blacklist System Methods
-    # =================================================================================
+
     def add_target(self, target:tuple):
         try: self.conn.cursor().execute("""INSERT INTO blacklist
             (player_id, name, reason) VALUES (?,?,?)""", target)
@@ -91,11 +88,8 @@ class DiscordDBConnection:
             db_log.error(f"Database error caught <get {player_id}>:  {err}")
     
 
-    def remove_target(self, player_id: int=None, *, all:bool=False):
-        try:
-            cur = self.conn.cursor()
-            if all: return cur.execute("DELETE FROM blacklist").fetchall()
-            cur.execute("DELETE FROM blacklist WHERE player_id = ?", (player_id,))
+    def remove_target(self, player_id: int=None):
+        try: self.conn.cursor().execute("DELETE FROM blacklist WHERE player_id = ?", (player_id,))
         except sqlite3.Error as err:
             return db_log.error(f"Database error caught <remove {player_id}>:  {err}")
         else: self.conn.commit()
@@ -108,10 +102,20 @@ class DiscordDBConnection:
         if reason: updated_fields, data = updated_fields+"reason=?", data+(reason,)
         if not updated_fields: return False
 
-        try: # NEVER EVER EVER EVER inject data into an SQL query using the method I did here (SQL injection attacks)
-            self.conn.cursor().execute(f"UPDATE blacklist SET {updated_fields} WHERE player_id=?", data+(player_id,))
+        # NEVER EVER EVER EVER inject data into an SQL query using the method I did here (SQL injection attacks)
+        try: self.conn.cursor().execute(f"UPDATE blacklist SET {updated_fields} WHERE player_id=?", data+(player_id,))
         except sqlite3.Error as err:
             db_log.error(f"Database error caught <edit {player_id}, {name}, {reason}>:  {err}")
             return
         else: self.conn.commit()
         return True
+
+
+
+# READ-ONLY class for analysis on the main database (Discord)
+class NewAnalysisConnection:
+    def __init__(self) -> None:
+        self.conn = sqlite3.connect("database/db/alsey.blacklist.db")
+        self.conn.row_factory = dict_factory
+    
+    # TODO: Analysis commands go here

@@ -13,8 +13,9 @@ log = logging.getLogger("DISCORD")
 log.setLevel(logging.DEBUG)
 process_start = perf_counter()
 
-# Database conn
-db = None
+# Database connections
+db_conn = None
+blacklist = None
 
 # Discord client Wrapper
 class discordBot:
@@ -44,8 +45,10 @@ def init_bot(watchers):
     # Event Handling
     @client.event
     async def on_ready():
-        global db
-        db = db_handling.DiscordDBConnection()
+        global analysis, blacklist
+        blacklist = db_handling.NewBlacklistConnection()
+        analysis = db_handling.NewAnalysisConnection()
+
         log.info(f"{client.user.name} connected to discord")
     
     @client.event
@@ -138,7 +141,7 @@ def init_bot(watchers):
     async def add(ctx: Context, player_id:int, name:str, reason:str=""):
         target_info = f"<{player_id}> {name} - {reason}"
 
-        if (sucess := db.add_target((player_id, name, reason))):
+        if (sucess := blacklist.add_target((player_id, name, reason))):
               msg = f"+ Sucessfully added target\n{target_info}"
         elif sucess == False:
               msg =  "- Target has already been added to the blacklist"
@@ -150,19 +153,13 @@ def init_bot(watchers):
     # Remove a player from the blacklist
     @client.hybrid_command(description="Remove a player from blacklist")
     async def remove(ctx: Context, player_id:str):
-        # This is fine for testing but in production we should probably not allow this
-        # if player_id == "all":
-        #     db.remove_target(all=True)
-        #     await reply(ctx, "```diff\n+ Sucessfully removed all targets```")
-        #     return
-
         targets_info = ""
         for pid in player_id.split(","):
-            if not (target := db.get_target(int(pid))):
+            if not (target := blacklist.get_target(int(pid))):
                 await reply(ctx, f"```diff\n-Player {pid} does not exist```")
                 continue
 
-            if db.remove_target(pid):
+            if blacklist.remove_target(pid):
                 targets_info += f"<{pid}> {target['name']} - {target['reason']}\n"
             else: await reply(ctx, f"```diff\n- Failed to remove player {pid} due to to an internal error```")
         
@@ -176,12 +173,12 @@ def init_bot(watchers):
         if not name and not reason:
             await reply(ctx, "```diff\n- No data to update, pass a new name and or a reason```")
             return
-        elif not (target := db.get_target(player_id)):
+        elif not (target := blacklist.get_target(player_id)):
             await reply(ctx, f"```diff\n- Player {player_id} not found in the blacklist```")
             return
 
         new_info = f"{name if name else target['name']} - {reason if reason else target['reason']}"
-        if db.edit_target(player_id, name, reason):
+        if blacklist.edit_target(player_id, name, reason):
             await reply(ctx, f"```diff\n+Sucessfully updated target info\nNew entry: <{player_id}> {new_info}```")
         else: await reply(ctx, "```diff\n- Failed updating the target entry due to an internal error```")
 
@@ -196,12 +193,11 @@ embeds = {}
 TARGETS_PER_EMBED = 5
 
 def generate_blacklist(user_id: int, page:int=None):
-    blacklist = db.get_target(all=True)
-    targets_sum = blacklist.__len__()
+    blacklist_targets = blacklist.get_target(all=True)
     total_pages = math.ceil(targets_sum/TARGETS_PER_EMBED)
 
     embed = Embed(
-        title=f"Blacklist ({targets_sum})",
+        title=f"Blacklist ({len(blacklist_targets)})",
         description="Here are all the targeted players",
         color=None)
 
@@ -212,9 +208,9 @@ def generate_blacklist(user_id: int, page:int=None):
     
     for i in range(TARGETS_PER_EMBED):
         num = i+(page*TARGETS_PER_EMBED)
-        if num >= targets_sum: break
+        if num >= len(blacklist_targets): break
 
-        target = blacklist[num]
+        target = blacklist_targets[num]
         embed.add_field(name="", value=(
             f"**``{num}.`` [<{target['player_id']}>](https://eu.slay.one:3000/user/{target['player_id']}/)** "+
             f"{target['name']} - {target['reason'] if target['reason'] != '' else ''}"), inline=False)
