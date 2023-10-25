@@ -16,7 +16,6 @@ def init_watchers(): return [Server_Watcher(i) for i in range(len(servers))]
 
 # Blacklisted notification queue
 blacklist_notifs = Queue(maxsize=20)
-blacklist = [1741846]
 
 # Lobby client header
 lobby_client_header = {
@@ -138,9 +137,10 @@ class Lobby_Watcher:
         # Functionality
         self.log = logger
         self.thread = None
+        self.data = None
+        self.blacklist = None
 
         # Private
-        self.__db_conn = None
         self.__ws = None
         self.__lock = Lock()
         self.__timing = int(50 * random())
@@ -167,13 +167,17 @@ class Lobby_Watcher:
             id_int(player["user_id"]), player["name"], player["clan"]
         ) for player in init["players"]}
         
-        if not self.__db_conn: # Open a database connection if one does not exist
-            self.__db_conn = db_handling.NewConnection(self.server, self.game_id)
-            if not self.__db_conn.conn: self.__ws.close()
+        if not self.data: # Open a database connection if one does not exist
+            self.data = db_handling.NewDataConnection(self.server, self.game_id)
+            if not self.data.conn: self.__ws.close()
+        
+        if not self.blacklist: # Blacklist connection
+            self.blacklist = db_handling.NewBlacklistConnection()
+            if not self.blacklist.conn: self.__ws.close()
     
     # Check if the lobby has fully joined
     def has_joined(self) -> bool:
-        return bool(self.__db_conn)
+        return bool(self.data)
 
     # For external thread calls ONLY
     # DO NOT call in the same thread, instead use `self.__ws.close()`
@@ -217,10 +221,10 @@ class Lobby_Watcher:
                 self.__ws.close()
             elif tick % 50 == self.__timing: self.__ws.send("ping")
         elif pkt[0] == "chat": # CHAT
-            self.__db_conn.log_msg(self.players.get(pkt[1]), pkt[2])
+            self.data.log_msg(self.players.get(pkt[1]), pkt[2])
         elif pkt[0] == "nP": # NEW PLAYER
             self.players[pkt[1]] = ((player_id:=id_int(pkt[16])), pkt[4], pkt[11])
-            if is_player(player_id) and player_id in blacklist:
+            if is_player(player_id) and self.blacklist.is_target(player_id):
                 blacklist_notifs.put(self.players[pkt[1]] + (self.server, self.game_id))
 
     def __on_error(self, ws, err):
@@ -242,7 +246,7 @@ class Lobby_Watcher:
         with self.__lock:
             self.connected = False
             if self.has_joined():
-                self.__db_conn.conn.close()
+                self.data.conn.close()
             exit(0)
 
 
