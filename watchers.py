@@ -161,6 +161,16 @@ class Lobby_Watcher:
             "cert_reqs": CERT_NONE, "skip_utf8_validation": True}}, daemon=True)
         self.thread.start()
     
+    # Handle init packets and initialise database conn
+    def handle_join(self, init):
+        self.players = {player["in_lobby_id"]: (
+            id_int(player["user_id"]), player["name"], player["clan"]
+        ) for player in init["players"]}
+        
+        if not self.__db_conn: # Open a database connection if one does not exist
+            self.__db_conn = db_handling.NewConnection(self.server, self.game_id)
+            if not self.__db_conn.conn: self.__ws.close()
+    
     # Check if the lobby has fully joined
     def has_joined(self) -> bool:
         return bool(self.__db_conn)
@@ -193,39 +203,25 @@ class Lobby_Watcher:
     #                     WebSocket methods
     # ===============================================================
     def __on_message(self, ws, pkt:str):
-        if pkt[:4] == "init":
-            init_data = packets.init(pkt)
-            # Load new player list
-            self.players = {player["in_lobby_id"]: (
-                id_int(player["user_id"]), player["name"], player["clan"]
-            ) for player in init_data["players"]}
-            
-            # Open a database connection if one does not already exist
-            if not self.__db_conn:
-                self.__db_conn = db_handling.NewConnection(self.server, self.game_id)
-                if not self.__db_conn.conn: self.__ws.close()
-            return
-        
-        # Ignore packets that are not needed
-        if pkt.split("$", 1)[0] not in ["upd", "chat", "nP", "pL"]: return
-        pkt = pkt.split("$")
+        if pkt[:4] == "init": # Handle init packets
+            return self.handle_join(packets.init(pkt))
+        elif pkt.split("$", 1)[0] not in ["upd", "chat", "nP"]:
+            return # Ignore packets that are not needed
 
         # Handle packets in order of common to uncommon
-        if pkt[0] == "upd":
+        pkt = pkt.split("$") 
+        if pkt[0] == "upd": # UPDATE
             if (tick := int(pkt[1])) < 0 and tick > -10 and not self.has_players():
                 self.timeout = 5
                 self.log.info(self.log_fmt("No players, disconnecting"))
                 self.__ws.close()
-            elif tick % 50 == self.__timing:
-                self.__ws.send("ping")
-        elif pkt[0] == "chat":
+            elif tick % 50 == self.__timing: self.__ws.send("ping")
+        elif pkt[0] == "chat": # CHAT
             self.__db_conn.log_msg(self.players.get(pkt[1]), pkt[2])
-        elif pkt[0] == "nP":
+        elif pkt[0] == "nP": # NEW PLAYER
             self.players[pkt[1]] = ((player_id:=id_int(pkt[16])), pkt[4], pkt[11])
             if is_player(player_id) and player_id in blacklist:
                 blacklist_notifs.put(self.players[pkt[1]] + (self.server, self.game_id))
-        elif pkt[0] == "pL":
-            del self.players[pkt[1]]
 
     def __on_error(self, ws, err):
         if type(err) == SystemExit: raise err
