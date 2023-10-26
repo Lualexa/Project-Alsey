@@ -1,6 +1,6 @@
 import time, logging, traceback, argparse
 
-from watchers import init_watchers, blacklist_notifs, regions, notif_functions
+from watchers import init_watchers, blacklist_notifs, regions
 from discordbot import dc_handling as dc
 from database import db_handling as db
 
@@ -39,7 +39,7 @@ def main(args):
     if not args.discord or args.discord == "on":
         log.info("[Discord ON] - Discord bot operating")
         global discord_bot
-        try: discord_bot = dc.init_bot(server_watchers, notif_functions)
+        try: discord_bot, notify_function = dc.init_bot(server_watchers)
         except FileNotFoundError:
             dc.log.critical("Discord token file not found")
             raise SystemExit
@@ -48,7 +48,7 @@ def main(args):
 
     try: # Start the thread controller
         if not args.watcher or args.watcher == "prod":
-            watcher_controller(log)
+            watcher_controller(log, notify_function)
         elif args.watcher == "off":
             log.info("[Discord DEBUG mode] - Slay.one watcher disabled")
             while True: time.sleep(20)
@@ -61,7 +61,7 @@ def main(args):
 
 
 # Handles control of all regions [PROD]
-def watcher_controller(log):
+def watcher_controller(log, notify_function):
     log.info("[Watcher PROD mode] - Watching every lobby")
     gL_interval = 0
     while True:
@@ -72,10 +72,10 @@ def watcher_controller(log):
                     watcher.thread.join()
                 watcher.connect()
                 continue
-
+            
             # Run through blacklist notification queue
             while not blacklist_notifs.empty():
-                print(blacklist_notifs.get())
+                notify_function(blacklist_notifs.get())
             
             # Look for any lobbies to terminate
             terminated = []

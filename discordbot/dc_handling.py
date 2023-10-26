@@ -7,11 +7,14 @@ from discord.ui import View, Button, Select
 from discord import Interaction, Intents, Embed, SelectOption, ButtonStyle, HTTPException
 
 from database import db_handling
+from watchers import regions
 
 # Discord Logger
 log = logging.getLogger("DISCORD")
 log.setLevel(logging.DEBUG)
 process_start = perf_counter()
+
+ntf_record = {}
 
 
 # Discord client Wrapper
@@ -23,7 +26,7 @@ class discordBot:
         intent = Intents.default()
         intent.message_content = True
         self.client = Bot(
-            command_prefix = "!",
+            command_prefix = "?",
             help_command = None,
             intents = intent)
     
@@ -35,46 +38,41 @@ class discordBot:
 
 
 # Define event handlers and return new client
-def init_bot(watchers, notif_functions: list):
+def init_bot(watchers):
     new_bot = discordBot()
     client = new_bot.client
 
-    def notify(info: tuple):
+    def notify_function(info: tuple):
         async def send(channel_id, embed):
-            View()
             # get channel from cache, if none try fetch(sending http post)
             if not (channel := client.get_channel(channel_id)):
                 channel = await client.fetch_channel(channel_id)
 
             await channel.send(embed=embed)
-        
-        channels, record = blacklist_db.get_notif_channels()
 
+        global ntf_record
+         
         pid = str(info[0])
-        if pid in record:
-            location = record[pid]
+        if pid in ntf_record:
+            location = ntf_record[pid]
             if (info[3] == location[0] and
                 info[4] == location[1]): return
 
-        record[pid] = (info[3], info[4])
-        blacklist_db.update_notif(channels, record)
+        ntf_record[pid] = (info[3], info[4])
 
         embed = Embed(
             title = f"{info[1]}[{info[2]}]",
             url = f"https://eu.slay.one:3000/user/{pid}",
             color = None)
-        s = {
-            0: "EU",
-            1: "NA",
-            2: "ASIA"
-        }
-        embed.add_field(name="Target Is Playing", value=f"Server - {s[info[3]]}\nPlayerID - {pid}")
+
+        embed.add_field(name="Target Is Playing", value=f"Server - {regions[info[3]]}\nPlayerID - {pid}")
         embed.add_field(name="Room Link", value=f"[GO HUNT](https://slay.one/?server={info[3]}&game={info[4]})")
 
-        for cid in channels:
-            client.loop.create_task(send(cid, embed))
+        with open("discordbot/channels.txt", "r") as file:
+            channels = file.read().split()
 
-    notif_functions.append(notify)
+        for cid in channels:
+            client.loop.create_task(send(int(cid), embed))
     
     # Event Handling
     @client.event
@@ -219,16 +217,26 @@ def init_bot(watchers, notif_functions: list):
     
     @client.hybrid_command(description="set notification channel")
     async def notify(ctx: Context):
-        op = blacklist_db.set_notif_channel(ctx.channel.id)
-
-        if op: msg = f"+ Sucessfully set here as notification channel"
-        else: msg = f"+ Sucessfully recover here as a normal channel"
+        with open("discordbot/channels.txt", "r") as file:
+            channels = file.read().split()
+        
+        for i, cid in enumerate(channels):
+            if int(cid) == ctx.channel.id:
+                del channels[i]
+                msg = f"+ Sucessfully recover here as a normal channel"
+                break
+        else:
+            channels.append(str(ctx.channel.id))
+            msg = f"+ Sucessfully set here as a notification channel"
+        
+        with open("discordbot/channels.txt", "w") as file:
+            file.write(" ".join(channels))
 
         await reply(ctx, f"```diff\n{msg}```")
 
 
     # Return new discord bot object
-    return new_bot
+    return new_bot, notify_function
 
 
 

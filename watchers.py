@@ -15,8 +15,8 @@ servers = ("54.37.204.175","51.79.86.227","51.79.251.73")
 def init_watchers(): return [Server_Watcher(i) for i in range(len(servers))]
 
 # Blacklisted notification queue
+# https://docs.python.org/3/library/queue.html (its short documentation)
 blacklist_notifs = Queue(maxsize=20)
-notif_functions = []
 
 # Lobby client header
 lobby_client_header = {
@@ -226,9 +226,7 @@ class Lobby_Watcher:
         elif pkt[0] == "nP": # NEW PLAYER
             self.players[pkt[1]] = ((player_id:=id_int(pkt[16])), pkt[4], pkt[11])
             if is_player(player_id) and self.blacklist.is_target(player_id):
-                # blacklist_notifs.put(self.players[pkt[1]] + (self.server, self.game_id))
-                for func in notif_functions:
-                    func(self.players[pkt[1]] + (self.server, self.game_id))
+                blacklist_notifs.put(self.players[pkt[1]] + (self.server, self.game_id))
 
     def __on_error(self, ws, err):
         if type(err) == SystemExit: raise err
