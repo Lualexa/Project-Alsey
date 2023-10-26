@@ -72,7 +72,7 @@ class NewBlacklistConnection:
             (player_id, name, reason) VALUES (?,?,?)""", target)
         except sqlite3.IntegrityError as err: return False
         except sqlite3.Error as err: on_error("add_target", err)
-        else: eself.conn.commit()
+        else: self.conn.commit()
         return True
 
     # Check if a player is a target
