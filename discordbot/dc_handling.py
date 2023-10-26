@@ -191,7 +191,7 @@ embeds = {}
 TARGETS_PER_EMBED = 5
 
 def generate_blacklist(user_id: int, page:int=None):
-    blacklist_targets = blacklist_db.get_target(all=True)
+    blacklist_targets = blacklist_db.dump_targets()
     total_pages = math.ceil(len(blacklist_targets)/TARGETS_PER_EMBED)
 
     embed = Embed(
