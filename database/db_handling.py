@@ -6,14 +6,14 @@ def dict_factory(cur, row):
     columns = [col[0] for col in cur.description]
     return {key: value for key, value in zip(columns, row)}
 
+# Database logger
+db_log = logging.getLogger("database")
+db_log.setLevel(logging.DEBUG)
+
 
 # Initialise the database schema
 def initialise():
-    global db_log
-    db_log = logging.getLogger("database")
-    db_log.setLevel(logging.DEBUG)
-    
-    try: # Initialise database schemas
+    try:
         with open("database/data.schema.sql", "r") as data_schema:
             sqlite3.connect("database/db/alsey.data.db").executescript(data_schema.read())
         with open("database/blacklist.schema.sql", "r") as blacklist_schema:
@@ -23,9 +23,15 @@ def initialise():
         return False
     return True
 
+# Format and log database errors
+def on_error(func_name, err):
+    db_log.error(f"Database error <{func_name}>:  {err}")
 
 
-# Lobby Database connection class (not to be shared by threads)
+
+# ==================================================================================
+#          Lobby Database connection class (not to be shared by threads)
+# ==================================================================================
 class NewDataConnection:
     def __init__(self, server_id:int, game_id:int):
         self.conn = sqlite3.connect("database/db/alsey.data.db")
@@ -45,61 +51,54 @@ class NewDataConnection:
     # log a new lobby chat message
     def log_msg(self, player, msg:str):
         if not player: return db_log.warning(f"Player info missing, msg: <{msg}>")
-
         try: self.conn.cursor().execute("""INSERT INTO messages
             (lobby, player_id, player_name, player_clan, message)
             VALUES (?,?,?,?,?)""", (self.db_lobby_id,)+player+(msg,))
-        except sqlite3.Error as err:
-            db_log.error(f"Database error caught <{player}, {msg}>:  {err}")
+        except sqlite3.Error as err: on_error("log_msg", err)
         else: self.conn.commit()
-
     
-    # TODO: Prune empty lobbies
-    def prune_lobbies(self):
-        pass
 
-
-
-# New connection for the blacklist lookup
+# ==================================================================================
+#                  New connection for the blacklist lookup
+# ==================================================================================
 class NewBlacklistConnection:
     def __init__(self) -> None:
         self.conn = sqlite3.connect("database/db/alsey.blacklist.db")
         self.conn.row_factory = dict_factory
 
-
+    # Add a new target to the blacklist
     def add_target(self, target:tuple):
         try: self.conn.cursor().execute("""INSERT INTO blacklist
             (player_id, name, reason) VALUES (?,?,?)""", target)
-        except sqlite3.IntegrityError as err:
-            return False
-        except sqlite3.Error as err:
-            return db_log.error(f"Database error caught <add {target}>:  {err}")
-        else: self.conn.commit()
+        except sqlite3.IntegrityError as err: return False
+        except sqlite3.Error as err: on_error("add_target", err)
+        else: eself.conn.commit()
         return True
 
+    # Check if a player is a target
     def is_target(self, player_id:int=None) -> bool:
         try: return bool(self.conn.cursor().execute(
             "SELECT 1 FROM blacklist WHERE player_id = ?", (player_id,)).fetchone())
-        except sqlite3.Error as err:
-            db_log.error(f"Database error caught <get {player_id}>:  {err}")
+        except sqlite3.Error as err: on_error("is_target", err)
 
+    # Get target info
     def get_target(self, player_id:int=None, *, all:bool=False):
-        try:
-            cur = self.conn.cursor()
-            if all: return cur.execute("SELECT * FROM blacklist").fetchall()
-            return cur.execute("SELECT * FROM blacklist WHERE player_id = ?", (player_id,)).fetchone()
-        except sqlite3.Error as err:
-            db_log.error(f"Database error caught <get {player_id}>:  {err}")
-    
+        try: return self.conn.cursor().execute("SELECT * FROM blacklist WHERE player_id = ?", (player_id,)).fetchone()
+        except sqlite3.Error as err: on_error("get_target", err)
 
+    # Dump all targets
+    def dump_targets(self):
+        try: return self.conn.cursor().execute("SELECT * FROM blacklist").fetchall()
+        except sqlite3.Error as err: on_error("dump_targets", err)
+    
+    # Remove a player from the blacklist
     def remove_target(self, player_id: int=None):
         try: self.conn.cursor().execute("DELETE FROM blacklist WHERE player_id = ?", (player_id,))
-        except sqlite3.Error as err:
-            return db_log.error(f"Database error caught <remove {player_id}>:  {err}")
+        except sqlite3.Error as err: on_error("remove_target", err)
         else: self.conn.commit()
         return True
     
-
+    # Edit target info
     def edit_target(self, player_id:int, name:str, reason:str):
         updated_fields, data = ("", ())
         if name: updated_fields, data = updated_fields+"name=?, ", data+(name,)
@@ -108,9 +107,7 @@ class NewBlacklistConnection:
 
         # NEVER EVER EVER EVER inject data into an SQL query using the method I did here (SQL injection attacks)
         try: self.conn.cursor().execute(f"UPDATE blacklist SET {updated_fields} WHERE player_id=?", data+(player_id,))
-        except sqlite3.Error as err:
-            db_log.error(f"Database error caught <edit {player_id}, {name}, {reason}>:  {err}")
-            return
+        except sqlite3.Error as err: return on_error("edit_target", err)
         else: self.conn.commit()
         return True
     
@@ -141,8 +138,9 @@ class NewBlacklistConnection:
         with open("database/notif.json", "w") as file:
             file.write(json.dumps({"channels": channels, "record": record}))
 
-
-# READ-ONLY class for analysis on the main database (Discord)
+# ==================================================================================
+#           READ-ONLY class for analysis on the main database (Discord)
+# ==================================================================================
 class NewAnalysisConnection:
     def __init__(self) -> None:
         self.conn = sqlite3.connect("database/db/alsey.blacklist.db")
