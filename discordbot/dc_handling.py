@@ -1,4 +1,4 @@
-import threading, asyncio, logging, traceback, math
+import threading, asyncio, logging, traceback, json, math
 from time import perf_counter
 from discord.ext.commands import Bot, Context
 from discord.ext.commands import errors as DiscordErrors
@@ -23,7 +23,7 @@ class discordBot:
         intent = Intents.default()
         intent.message_content = True
         self.client = Bot(
-            command_prefix = "?",
+            command_prefix = "!",
             help_command = None,
             intents = intent)
     
@@ -35,9 +35,46 @@ class discordBot:
 
 
 # Define event handlers and return new client
-def init_bot(watchers):
+def init_bot(watchers, notif_functions: list):
     new_bot = discordBot()
     client = new_bot.client
+
+    def notify(info: tuple):
+        async def send(channel_id, embed):
+            View()
+            # get channel from cache, if none try fetch(sending http post)
+            if not (channel := client.get_channel(channel_id)):
+                channel = await client.fetch_channel(channel_id)
+
+            await channel.send(embed=embed)
+        
+        channels, record = blacklist_db.get_notif_channels()
+
+        pid = str(info[0])
+        if pid in record:
+            location = record[pid]
+            if (info[3] == location[0] and
+                info[4] == location[1]): return
+
+        record[pid] = (info[3], info[4])
+        blacklist_db.update_notif(channels, record)
+
+        embed = Embed(
+            title = f"{info[1]}[{info[2]}]",
+            url = f"https://eu.slay.one:3000/user/{pid}",
+            color = None)
+        s = {
+            0: "EU",
+            1: "NA",
+            2: "ASIA"
+        }
+        embed.add_field(name="Target Is Playing", value=f"Server - {s[info[3]]}\nPlayerID - {pid}")
+        embed.add_field(name="Room Link", value=f"[GO HUNT](https://slay.one/?server={info[3]}&game={info[4]})")
+
+        for cid in channels:
+            client.loop.create_task(send(cid, embed))
+
+    notif_functions.append(notify)
     
     # Event Handling
     @client.event
@@ -179,6 +216,15 @@ def init_bot(watchers):
         if blacklist_db.edit_target(player_id, name, reason):
             await reply(ctx, f"```diff\n+Sucessfully updated target info\nNew entry: <{player_id}> {new_info}```")
         else: await reply(ctx, "```diff\n- Failed updating the target entry due to an internal error```")
+    
+    @client.hybrid_command(description="set notification channel")
+    async def notify(ctx: Context):
+        op = blacklist_db.set_notif_channel(ctx.channel.id)
+
+        if op: msg = f"+ Sucessfully set here as notification channel"
+        else: msg = f"+ Sucessfully recover here as a normal channel"
+
+        await reply(ctx, f"```diff\n{msg}```")
 
 
     # Return new discord bot object

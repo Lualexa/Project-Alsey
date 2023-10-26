@@ -1,4 +1,5 @@
-import sqlite3, logging
+import sqlite3, logging, json
+from typing import Union
 
 # Database dict factory
 def dict_factory(cur, row):
@@ -112,7 +113,33 @@ class NewBlacklistConnection:
             return
         else: self.conn.commit()
         return True
+    
+    def set_notif_channel(self, channel_id:int):
+        def __write():
+            nonlocal notif
+            with open("database/notif.json", "w") as file:
+                file.write(json.dumps(notif))
 
+        with open("database/notif.json", "r") as file:
+            notif: dict[str, Union[list, dict]] = json.loads(file.read())
+
+        for i, cid in enumerate(notif["channels"]):
+            if cid == channel_id:
+                del notif["channels"][i]
+                __write()
+                return 0
+        
+        notif["channels"].append(channel_id)
+        __write()
+        return 1
+    
+    def get_notif_channels(self):
+        with open("database/notif.json", "r") as file:
+            return (thingy for thingy in json.loads(file.read()).values())
+    
+    def update_notif(self, channels, record):
+        with open("database/notif.json", "w") as file:
+            file.write(json.dumps({"channels": channels, "record": record}))
 
 
 # READ-ONLY class for analysis on the main database (Discord)

@@ -4,5 +4,6 @@ __pycache__
 
 database/db
 *.db
+*.json
 
 token.txt

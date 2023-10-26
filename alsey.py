@@ -1,6 +1,6 @@
 import time, logging, traceback, argparse
 
-from watchers import init_watchers, blacklist_notifs, regions
+from watchers import init_watchers, blacklist_notifs, regions, notif_functions
 from discordbot import dc_handling as dc
 from database import db_handling as db
 
@@ -39,7 +39,7 @@ def main(args):
     if not args.discord or args.discord == "on":
         log.info("[Discord ON] - Discord bot operating")
         global discord_bot
-        try: discord_bot = dc.init_bot(server_watchers)
+        try: discord_bot = dc.init_bot(server_watchers, notif_functions)
         except FileNotFoundError:
             dc.log.critical("Discord token file not found")
             raise SystemExit
