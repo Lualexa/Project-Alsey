@@ -172,12 +172,13 @@ class Lobby_Watcher:
             self.blacklist = db_handling.NewBlacklistConnection()
             if not self.blacklist.conn: self.__ws.close()
         
-        # Initialise players
+        self.players = {} # Initialise players
         for player in init["players"]:
-            player["in_lobby_id"]: (id_int(player["user_id"]), player["name"], player["clan"])
-            player_id = player["in_lobby_id"][0]
-            if is_player(player_id) and self.blacklist.is_target(player_id):
-                blacklist_notifs.put(self.players[pkt[1]] + (self.server, self.game_id))
+            pid, user_id = player["in_lobby_id"], id_int(player["user_id"])
+            self.players[pid] = (user_id, player["name"], player["clan"])
+            # Check if player is in the blacklist
+            if is_player(user_id) and self.blacklist.is_target(user_id):
+                blacklist_notifs.put(self.players[pid] + (self.server, self.game_id))
     
     # Check if the lobby has fully joined
     def has_joined(self) -> bool:
@@ -213,7 +214,7 @@ class Lobby_Watcher:
     def __on_message(self, ws, pkt:str):
         if pkt[:4] == "init": # Handle init packets
             return self.handle_join(packets.init(pkt))
-        elif pkt.split("$", 1)[0] not in ["upd", "chat", "nP"]:
+        elif pkt.split("$", 1)[0] not in ["upd", "chat", "nP", "pL"]:
             return # Ignore packets that are not needed
 
         # Handle packets in order of common to uncommon
@@ -230,6 +231,8 @@ class Lobby_Watcher:
             self.players[pkt[1]] = ((player_id:=id_int(pkt[16])), pkt[4], pkt[11])
             if is_player(player_id) and self.blacklist.is_target(player_id):
                 blacklist_notifs.put(self.players[pkt[1]] + (self.server, self.game_id))
+        elif pkt[0] == "pL": # PLAYER LEFT
+            del self.players[pkt[1]]
 
     def __on_error(self, ws, err):
         if type(err) == SystemExit: raise err
