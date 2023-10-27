@@ -8,12 +8,16 @@ from discord import Interaction, Intents, Embed, SelectOption, ButtonStyle, HTTP
 
 from database import db_handling
 from watchers import regions
+from discordbot.dc_utils import reply
 
 # Discord Logger
 log = logging.getLogger("DISCORD")
 log.setLevel(logging.DEBUG)
 process_start = perf_counter()
 
+
+# Globals
+user_API = "https://eu.slay.one:3000/user/"
 ntf_record = {}
 
 
@@ -41,40 +45,11 @@ class discordBot:
 def init_bot(watchers):
     new_bot = discordBot()
     client = new_bot.client
+    # Load notification channels
+    with open("discordbot/channels.txt", "r") as file:
+        notif_channels = [int(channel) for channel in file.read().strip().split()]
 
-    def notify_function(info: tuple):
-        async def send(channel_id, embed):
-            # get channel from cache, if none try fetch(sending http post)
-            if not (channel := client.get_channel(channel_id)):
-                channel = await client.fetch_channel(channel_id)
-
-            await channel.send(embed=embed)
-
-        global ntf_record
-         
-        pid = str(info[0])
-        if pid in ntf_record:
-            location = ntf_record[pid]
-            if (info[3] == location[0] and
-                info[4] == location[1]): return
-
-        ntf_record[pid] = (info[3], info[4])
-
-        embed = Embed(
-            title = f"{info[1]}[{info[2]}]",
-            url = f"https://eu.slay.one:3000/user/{pid}",
-            color = None)
-
-        embed.add_field(name="Target Is Playing", value=f"Server - {regions[info[3]]}\nPlayerID - {pid}")
-        embed.add_field(name="Room Link", value=f"[GO HUNT](https://slay.one/?server={info[3]}&game={info[4]})")
-
-        with open("discordbot/channels.txt", "r") as file:
-            channels = file.read().split()
-
-        for cid in channels:
-            client.loop.create_task(send(int(cid), embed))
-    
-    # Event Handling
+    # Handle discord events
     @client.event
     async def on_ready():
         global analysis_conn, blacklist_db
@@ -92,13 +67,11 @@ def init_bot(watchers):
         except Exception:
             log.error("Command error: "+traceback.format_exc())
 
-    async def reply(ctx: Context, msg: str=None, *, embed: Embed=None, view: View=None):
-        return await ctx.reply(msg, embed=embed, view=view, mention_author=False, ephemeral=True)
 
 
-    # ----------------------------------------------------------
-    #                        Commands
-    # ----------------------------------------------------------
+    # ================================================================================================
+    #                                     General commands
+    # ================================================================================================
     @client.command() # For syncing application commands in guilds
     async def tree_sync(ctx: Context):
         try: synced_cmds = await client.tree.sync()
@@ -153,6 +126,11 @@ def init_bot(watchers):
 
         await reply(ctx, "```js\n"+message+"```")
     
+
+
+    # ================================================================================================
+    #                                Blacklist Management commands
+    # ================================================================================================
 
     # Show current blacklist
     @client.hybrid_command(description="Show the global player blacklist")
@@ -215,28 +193,62 @@ def init_bot(watchers):
             await reply(ctx, f"```diff\n+Sucessfully updated target info\nNew entry: <{player_id}> {new_info}```")
         else: await reply(ctx, "```diff\n- Failed updating the target entry due to an internal error```")
     
-    @client.hybrid_command(description="set notification channel")
+
+
+    # ================================================================================================
+    #                                Notification related functions
+    # ================================================================================================
+    def target_notify(info: tuple):
+        # Function for sending a notification embed to a channel
+        async def send(channel_id, embed):
+            if not (channel := client.get_channel(channel_id)):
+                channel = await client.fetch_channel(channel_id)
+            await channel.send(embed=embed)
+
+        # Return if notification has already been sent or save record
+        global ntf_record
+        if (pid := str(info[0])) in ntf_record:
+            if (info[3] == ntf_record[pid]["server"] and
+                info[4] == ntf_record[pid]["game"]): return
+        else: ntf_record[pid] = {
+            "server":info[3],
+            "game":  info[4]
+        }
+
+        if info[2]: # Format player name
+            player_clan = f"[{info[2]}] "
+        else: player_clan = ""
+
+        # Build notification embed
+        lobby_link = f"https://slay.one/?server={info[3]}&game={info[4]}"
+        embed = Embed(title = f"{player_clan+info[1]} joined a lobby", url=user_API+pid,color = None)
+        embed.add_field(name="Lobby Link", value=f"[[ GO HUNT ]]({lobby_link})")
+        embed.add_field(name=f"Info", value=f"lobby - `<{regions[info[3]]}:{info[4]}>`\nplayer - `{pid}`\n")
+
+        # Send out notifications to all registered channels
+        for channel in notif_channels: client.loop.create_task(send(channel, embed))
+    
+
+    # Discord command for setting a channel's notification status
+    @client.hybrid_command(description="Toggle channel notification status")
     async def notify(ctx: Context):
-        with open("discordbot/channels.txt", "r") as file:
-            channels = file.read().split()
-        
-        for i, cid in enumerate(channels):
-            if int(cid) == ctx.channel.id:
-                del channels[i]
-                msg = f"+ Sucessfully recover here as a normal channel"
+        for i, cid in enumerate(notif_channels):
+            if cid == ctx.channel.id:
+                del notif_channels[i]
+                msg = f"+ Disabled blacklist notifications on this channel"
                 break
         else:
-            channels.append(str(ctx.channel.id))
-            msg = f"+ Sucessfully set here as a notification channel"
+            notif_channels.append(ctx.channel.id)
+            msg = f"+ Enabled blacklist notifications on this channel"
         
         with open("discordbot/channels.txt", "w") as file:
-            file.write(" ".join(channels))
+            file.write(" ".join(map(str, notif_channels)))
 
         await reply(ctx, f"```diff\n{msg}```")
 
 
     # Return new discord bot object
-    return new_bot, notify_function
+    return new_bot, target_notify
 
 
 

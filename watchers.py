@@ -164,10 +164,6 @@ class Lobby_Watcher:
     
     # Handle init packets and initialise database conn
     def handle_join(self, init):
-        self.players = {player["in_lobby_id"]: (
-            id_int(player["user_id"]), player["name"], player["clan"]
-        ) for player in init["players"]}
-        
         if not self.data: # Open a database connection if one does not exist
             self.data = db_handling.NewDataConnection(self.server, self.game_id)
             if not self.data.conn: self.__ws.close()
@@ -175,6 +171,13 @@ class Lobby_Watcher:
         if not self.blacklist: # Blacklist connection
             self.blacklist = db_handling.NewBlacklistConnection()
             if not self.blacklist.conn: self.__ws.close()
+        
+        # Initialise players
+        for player in init["players"]:
+            player["in_lobby_id"]: (id_int(player["user_id"]), player["name"], player["clan"])
+            player_id = player["in_lobby_id"][0]
+            if is_player(player_id) and self.blacklist.is_target(player_id):
+                blacklist_notifs.put(self.players[pkt[1]] + (self.server, self.game_id))
     
     # Check if the lobby has fully joined
     def has_joined(self) -> bool:
