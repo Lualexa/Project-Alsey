@@ -8,6 +8,7 @@ from discord import Interaction, Intents, Embed, SelectOption, ButtonStyle, HTTP
 
 from database import db_handling
 from watchers import regions
+from discordbot.dc_utils import reply
 
 # Discord Logger
 log = logging.getLogger("DISCORD")
@@ -65,10 +66,6 @@ def init_bot(watchers):
         try: raise err
         except Exception:
             log.error("Command error: "+traceback.format_exc())
-
-    async def reply(ctx: Context, msg: str=None, *, embed: Embed=None, view: View=None):
-        await ctx.reply(msg, embed=embed, view=view, mention_author=False, ephemeral=True)
-
 
 
 
