@@ -1,6 +1,6 @@
 import time, logging, traceback, argparse
 
-from watchers import init_watchers, blacklist_notifs, regions
+from watchers import init_watchers, blacklist_notifs
 from discordbot import dc_handling as dc
 from database import db_handling as db
 
@@ -75,7 +75,9 @@ def watcher_controller(log, notify_function):
             
             # Run through blacklist notification queue
             while not blacklist_notifs.empty():
-                notify_function(blacklist_notifs.get())
+                ntf_info = blacklist_notifs.get()
+                watcher.log.info(f"<{ntf_info[4]}> Targeted player ({ntf_info[1]}) joined")
+                if discord_bot: notify_function(ntf_info)
             
             # Look for any lobbies to terminate
             terminated = []
@@ -103,7 +105,7 @@ def watcher_controller(log, notify_function):
                 gL_interval = 0
 
         # Ping delay
-        time.sleep(2.5)
+        time.sleep(3)
 
 
 # Control a single lobby [DEBUG]
