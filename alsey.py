@@ -84,7 +84,7 @@ def watcher_controller(log):
             for lobby in watcher.lobbies.values():
                 if not lobby.has_joined() or not lobby.connected:
                     if lobby.timeout < 1:
-                        lobby.disconnect()
+                        lobby.disconnect("Failed joining lobby" if lobby.connected else None)
                         terminated.append(lobby.game_id)
                     else: lobby.timeout -= 1
 
@@ -139,11 +139,11 @@ def lobby_controller(log, lobby_addr):
 # Safely end all threads
 def safe_shutdown():
     for watcher in server_watchers:
-        watcher.disconnect()
+        watcher.disconnect("Shutdown")
 
         # Disconnect all lobbies
         for lobby in list(watcher.lobbies.values()):
-            lobby.disconnect()
+            lobby.disconnect("Shutdown")
         watcher.lobbies = {}
     
     # Disconnect Discord bot

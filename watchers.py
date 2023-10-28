@@ -40,6 +40,7 @@ class Server_Watcher:
         self.lobbies = {}
         self.thread = None
         self.pkt_buffer = []
+        self.close_reason = None
         self.__ws = None
         self.__lock = Lock()
 
@@ -65,8 +66,10 @@ class Server_Watcher:
         self.thread.start()
     
     # For external calls ONLY
-    def disconnect(self):
-        if self.__ws: self.__ws.close()
+    def disconnect(self, inner_call:bool=False, reason:str=None):
+        if self.__ws:
+            self.close_reason = reason
+            self.__ws.close(reason=reason.encode())
         if self.thread: self.thread.join()
     
     # Create a new thread to join a lobby
@@ -111,15 +114,15 @@ class Server_Watcher:
         if err_type == ConnectionResetError or err_type == OSError:
             self.log.error("Network unreachable ... disconnecting")
         else: self.log.error(traceback.format_exc())
-        self.__ws.close()
+        self.disconnect(inner_call=True, reason=str(err))
 
     def __on_open(self, ws):
         with self.__lock: self.connected = True
         self.log.info("Watcher connected")
 
-    def __on_close(self, ws, code, msg):
+    def __on_close(self, ws, code, reason):
         with self.__lock: self.connected = False
-        self.log.info("Watcher disconnected")
+        self.log.info("Watcher disconnected"+ (": "+reason if reason else ""))
         exit(0)
 
 
@@ -145,6 +148,7 @@ class Lobby_Watcher:
         self.thread = None
         self.data = None
         self.blacklist = None
+        self.close_reason = None
 
         # Private
         self.__ws = None
@@ -171,11 +175,11 @@ class Lobby_Watcher:
     def handle_join(self, init):
         if not self.data: # Open a database connection if one does not exist
             self.data = db_handling.NewDataConnection(self.server, self.game_id)
-            if not self.data.conn: self.__ws.close()
+            if not self.data.conn: self.disconnect(inner_call=True, reason="Database conn issues")
         
         if not self.blacklist: # Blacklist connection
             self.blacklist = db_handling.NewBlacklistConnection()
-            if not self.blacklist.conn: self.__ws.close()
+            if not self.blacklist.conn: self.disconnect(inner_call=True, reason="Blacklist conn issues")
         
         self.players = {} # Initialise players
         for player in init["players"]:
@@ -189,15 +193,12 @@ class Lobby_Watcher:
     def has_joined(self) -> bool:
         return bool(self.data)
 
-    # For external thread calls ONLY
-    # DO NOT call in the same thread, instead use `self.__ws.close()`
-    def disconnect(self):
+    # Disconnect the lobby
+    def disconnect(self, inner_call:bool=False, reason:str=None):
         if self.__ws:
+            self.close_reason = reason
             self.__ws.close()
-            if not self.has_joined():
-                self.log.warning(f"<{self.game_id}> Failed joining lobby")
-        if self.thread:
-            self.thread.join()
+        if not inner_call and self.thread: self.thread.join()
 
     def send(self, pkt:str):
         self.__ws.send(pkt)
@@ -228,7 +229,7 @@ class Lobby_Watcher:
             if (tick := int(pkt[1])) < 0 and tick > -10 and not self.has_players():
                 self.timeout = 5
                 self.log.info(self.log_fmt("No players, disconnecting"))
-                self.__ws.close()
+                self.disconnect(inner_call=True, reason="No players")
             elif tick % 50 == self.__timing: self.__ws.send("ping")
         elif pkt[0] == "chat": # CHAT
             self.data.log_msg(self.players.get(pkt[1]), pkt[2])
@@ -245,7 +246,7 @@ class Lobby_Watcher:
         if err_type == ConnectionResetError or err_type == OSError:
             self.log.error(self.log_fmt("Network unreachable ... disconnecting"))
         else: self.log.error(self.log_fmt(traceback.format_exc()))
-        self.__ws.close()
+        self.disconnect(inner_call=True, reason=str(err))
 
     def __on_open(self, ws):
         with self.__lock: self.connected = True
@@ -253,8 +254,8 @@ class Lobby_Watcher:
         self.log.info(self.log_fmt("Joining Lobby"))
 
     def __on_close(self, ws, code, msg):
-        if self.has_joined():
-            self.log.info(self.log_fmt("Lobby Disconnected"))
+        reason = self.close_reason
+        self.log.info(self.log_fmt("Lobby Disconnected"+ (": "+reason if reason else "")))
         with self.__lock:
             self.connected = False
             if self.has_joined():
