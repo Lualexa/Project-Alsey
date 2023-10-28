@@ -89,6 +89,7 @@ class Server_Watcher:
     
     # Request and return the gamelist
     def get_game_list(self, delay=0.01, timeout=0.3):
+        if not self.connected: return []
         self.send("req-games-list")
         while sleep(delay) == None: # (identical to "while True" but calls sleep)
             if (resp := self.listen()) and resp[:2] == "gL":
@@ -104,8 +105,12 @@ class Server_Watcher:
         with self.__lock: self.pkt_buffer.append(pkt)
 
     def __on_error(self, ws, err):
+        err_type = type(err)
         if type(err) == SystemExit: raise err
-        self.log.error(traceback.format_exc())
+        if type(err) == websocket.WebSocketConnectionClosedException: pass
+        if err_type == ConnectionResetError or err_type == OSError:
+            self.log.error("Network unreachable ... disconnecting")
+        else: self.log.error(traceback.format_exc())
         self.__ws.close()
 
     def __on_open(self, ws):
@@ -236,10 +241,10 @@ class Lobby_Watcher:
 
     def __on_error(self, ws, err):
         if type(err) == SystemExit: raise err
-        if type(err) == websocket.WebSocketConnectionClosedException:
-            self.__ws.close()
-            return
-        self.log.error(self.log_fmt(traceback.format_exc()))
+        if type(err) == websocket.WebSocketConnectionClosedException: pass
+        if err_type == ConnectionResetError or err_type == OSError:
+            self.log.error(self.log_fmt("Network unreachable ... disconnecting"))
+        else: self.log.error(self.log_fmt(traceback.format_exc()))
         self.__ws.close()
 
     def __on_open(self, ws):

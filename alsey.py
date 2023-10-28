@@ -1,9 +1,8 @@
-import time, logging, traceback, argparse
+import time, logging, traceback, argparse, threading
 
 from watchers import init_watchers, blacklist_notifs
 from discordbot import dc_handling as dc
 from database import db_handling as db
-
 
 logging.logThreads = False
 logging.logAsyncioTasks = False
@@ -11,7 +10,7 @@ logging.logMultiprocessing = False
 logging.logProcesses = False
 
 # Initialise root logger
-logging.basicConfig(level=logging.ERROR,
+logging.basicConfig(level=logging.CRITICAL,
     format="%(asctime)s [%(levelname)s] [%(name)s]: %(message)s",
     datefmt="%m-%d-%Y %H:%M:%S",
     handlers=[logging.StreamHandler(),
@@ -22,6 +21,7 @@ logging.basicConfig(level=logging.ERROR,
 # Globals
 server_watchers = init_watchers()
 discord_bot = None
+notify_function = None
 
 
 def main(args):
@@ -38,17 +38,17 @@ def main(args):
     # Run the discord bot
     if not args.discord or args.discord == "on":
         log.info("[Discord ON] - Discord bot operating")
-        global discord_bot
+        global discord_bot, notify_function
         try: discord_bot, notify_function = dc.init_bot(server_watchers)
         except FileNotFoundError:
             dc.log.critical("Discord token file not found")
             raise SystemExit
-        else: discord_bot.run()
+        else: threading.Thread(target=discord_bot.run, daemon=True).start()
     else: log.info("[Discord OFF] - Discord bot disabled")
 
     try: # Start the thread controller
         if not args.watcher or args.watcher == "prod":
-            watcher_controller(log, notify_function)
+            watcher_controller(log)
         elif args.watcher == "off":
             log.info("[Discord DEBUG mode] - Slay.one watcher disabled")
             while True: time.sleep(20)
@@ -61,7 +61,7 @@ def main(args):
 
 
 # Handles control of all regions [PROD]
-def watcher_controller(log, notify_function):
+def watcher_controller(log):
     log.info("[Watcher PROD mode] - Watching every lobby")
     gL_interval = 0
     while True:
@@ -77,7 +77,7 @@ def watcher_controller(log, notify_function):
             while not blacklist_notifs.empty():
                 ntf_info = blacklist_notifs.get()
                 watcher.log.info(f"<{ntf_info[4]}> Targeted player ({ntf_info[1]}) joined")
-                if discord_bot: notify_function(ntf_info)
+                if discord_bot and notify_function: notify_function(ntf_info)
             
             # Look for any lobbies to terminate
             terminated = []
@@ -99,7 +99,8 @@ def watcher_controller(log, notify_function):
                         watcher.join_lobby(game["id"])
 
             # Ping server
-            watcher.send("ping")
+            if watcher.connected:
+                watcher.send("ping")
             
             if (gL_interval := gL_interval+1) > 4:
                 gL_interval = 0
@@ -145,8 +146,8 @@ def safe_shutdown():
             lobby.disconnect()
         watcher.lobbies = {}
     
-    if discord_bot:
-        discord_bot.close()
+    # Disconnect Discord bot
+    if discord_bot: discord_bot.close()
 
 
 if __name__ == "__main__":

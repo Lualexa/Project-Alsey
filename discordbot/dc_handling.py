@@ -1,5 +1,6 @@
-import threading, asyncio, logging, traceback, json, math
-from time import perf_counter
+import asyncio, logging, traceback, math, socket
+
+# Discord Imports
 from discord.ext.commands import Bot, Context
 from discord.ext.commands import errors as DiscordErrors
 from discord.app_commands import CommandSyncFailure, TranslationError
@@ -10,13 +11,17 @@ from database import db_handling
 from watchers import regions
 from discordbot.dc_utils import reply
 
+# Error related imports
+from aiohttp import client_exceptions as aiohttp_errors
+
+
 # Discord Logger
 log = logging.getLogger("DISCORD")
 log.setLevel(logging.DEBUG)
+
+from time import perf_counter
 process_start = perf_counter()
 
-
-# Globals
 user_API = "https://eu.slay.one:3000/user/"
 ntf_record = {}
 
@@ -34,10 +39,16 @@ class discordBot:
             help_command = None,
             intents = intent)
     
-    def run(self): # Run client
-        threading.Thread(target=self.client.run, args=[self.token], kwargs={"log_handler":None}, daemon=True).start()
+    def run(self): # Run client [BLOCKING]
+        try: self.client.run(self.token, log_handler=None)
+        except (socket.gaierror, aiohttp_errors.ClientConnectorError) as err:
+            log.error(f"Failed to establish a connection with Discord")
+        except Exception as err:
+            log.error(f"Unexpected error caught: {err}\n"+traceback.format_exc())
+        self.client = None
 
     def close(self): # Safely close client
+        if not self.client: return
         asyncio.run_coroutine_threadsafe(self.client.close(), self.client.loop)
 
 
