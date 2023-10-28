@@ -65,12 +65,12 @@ class Server_Watcher:
             }, daemon=True)
         self.thread.start()
     
-    # For external calls ONLY
+    
     def disconnect(self, inner_call:bool=False, reason:str=None):
         if self.__ws:
             self.close_reason = reason
-            self.__ws.close(reason=reason.encode())
-        if self.thread: self.thread.join()
+            self.__ws.close()
+        if not inner_call and self.thread: self.thread.join()
     
     # Create a new thread to join a lobby
     def join_lobby(self, game_id:str):
@@ -228,7 +228,6 @@ class Lobby_Watcher:
         if pkt[0] == "upd": # UPDATE
             if (tick := int(pkt[1])) < 0 and tick > -10 and not self.has_players():
                 self.timeout = 5
-                self.log.info(self.log_fmt("No players, disconnecting"))
                 self.disconnect(inner_call=True, reason="No players")
             elif tick % 50 == self.__timing: self.__ws.send("ping")
         elif pkt[0] == "chat": # CHAT
