@@ -218,9 +218,9 @@ def init_bot(watchers):
 
         # Return if notification has already been sent or save record
         global ntf_record
-        if (pid := str(info[0])) in ntf_record:
-            if (info[3] == ntf_record[pid]["server"] and
-                info[4] == ntf_record[pid]["game"]): return
+        if (pid := str(info[0])) in ntf_record and (
+            info[3] == ntf_record[pid]["server"] and
+            info[4] == ntf_record[pid]["game"]): return
         else: ntf_record[pid] = {
             "server":info[3],
             "game":  info[4]
