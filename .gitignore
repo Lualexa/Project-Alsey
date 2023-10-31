@@ -1,8 +1,7 @@
 __pycache__
 .venv
-.logs
+*.log
 
-database/db
 *.db
 
 channels.txt
