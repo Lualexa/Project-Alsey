@@ -35,7 +35,7 @@ class discordBot:
         intent = Intents.default()
         intent.message_content = True
         self.client = Bot(
-            command_prefix = "?",
+            command_prefix = "#",
             help_command = None,
             intents = intent)
     
@@ -259,7 +259,7 @@ def init_bot(watchers):
     
     @client.hybrid_command()
     async def search(ctx: Context, keyword: str):
-        embed, view, info = generate_resultlist(ctx.author.id, keyword)
+        embed, view, info = generate_resultlist(ctx.author.id, keyword, 0)
         msg = await reply(ctx, embed=embed, view=view)
 
         if ctx.author.id in embeds and embeds[ctx.author.id]["msg"]:
@@ -270,8 +270,20 @@ def init_bot(watchers):
             "total": info["total"],
             "keyword": info["keyword"]
         }
-        
+    
+    @client.hybrid_command()
+    async def search_recent(ctx: Context, keyword: str):
+        embed, view, info = generate_resultlist(ctx.author.id, keyword, 1)
+        msg = await reply(ctx, embed=embed, view=view)
 
+        if ctx.author.id in embeds and embeds[ctx.author.id]["msg"]:
+            await embeds[ctx.author.id]["msg"].delete()
+        embeds[ctx.author.id] = {
+            "msg": msg,
+            "page": info["page"],
+            "total": info["total"],
+            "rkeyword": info["keyword"]
+        }
 
     # Return new discord bot object
     return new_bot, target_notify
@@ -317,9 +329,12 @@ def generate_blacklist(user_id: int, page:int=None):
         "page": page,
         "total": total_pages}
 
-def generate_resultlist(user_id: int, keyword, page:int=None):
-    result = sorted(analysis_conn.searchBy(keyword),
+def generate_resultlist(user_id: int, keyword, mode:int, page:int=None):
+    result = sorted(analysis_conn.searchBy(keyword) if mode == 0
+                    else analysis_conn.searchRecentBy(keyword) if mode == 1
+                    else [],
                     key=lambda data: data["message_sum"], reverse=True)
+
     total_pages = math.ceil(len(result)/THINGS_PER_EMBED)
 
     embed = Embed(
@@ -335,11 +350,18 @@ def generate_resultlist(user_id: int, keyword, page:int=None):
         num = i+(page*THINGS_PER_EMBED)
         if num >= len(result): break
         data = result[num]
-        embed.add_field(name="", value=(
-            f"``{num}.`` **"+data["player_name"]+
-            " (["+str(data["player_id"])+f"](https://eu.slay.one:3000/user/"+str(data["player_id"])+"))"
-            f"** has said `{keyword}` "+
-            str(data["message_sum"])+" times"), inline=False)
+        if mode == 0:
+            embed.add_field(name="", value=(
+                f"``{num}.`` **"+data["player_name"]+
+                " (["+str(data["player_id"])+f"](https://eu.slay.one:3000/user/"+str(data["player_id"])+"))"
+                f"** has said `{keyword}` "+
+                str(data["message_sum"])+" times"), inline=False)
+        elif mode == 1:
+            embed.add_field(name="", value=(
+                f"``{num}.`` **"+data["player_name"]+
+                " (["+str(data["player_id"])+f"](https://eu.slay.one:3000/user/"+str(data["player_id"])+"))"
+                f"** said `{keyword}` at "+
+                "<t:"+str(data["timestamp"])+":F> lately"), inline=False)
     
     if total_pages == 0:
         embed.add_field(name="", value=f"Couldn't found anyone has said `{keyword}`")
@@ -375,7 +397,8 @@ class RefreshPage(Button):
             return
         ui = embeds[id]
 
-        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"])
+        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"], 0)
+        elif "rkeyword" in ui: embed, view, info = generate_resultlist(id, ui["rkeyword"], 1)
         else: embed, view, info = generate_blacklist(id)
 
         try: await ui["msg"].edit(embed=embed, view=view)
@@ -388,6 +411,7 @@ class RefreshPage(Button):
             "total": info["total"]
         }
         if "keyword" in ui: embeds[id].update({"keyword": info["keyword"]})
+        elif "rkeyword" in ui: embeds[id].update({"rkeyword": info["keyword"]})
 
 class NextPage(Button):
     def __init__(self, id, disabled):
@@ -410,7 +434,8 @@ class NextPage(Button):
         if ui["page"]+1 != ui["total"]:
             ui["page"] += 1
 
-        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"], ui["page"])
+        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"], 0, ui["page"])
+        elif "rkeyword" in ui: embed, view, info = generate_resultlist(id, ui["rkeyword"], 1, ui["page"])
         else: embed, view, info = generate_blacklist(id, ui["page"])
 
         try: await ui["msg"].edit(embed=embed, view=view)
@@ -423,6 +448,7 @@ class NextPage(Button):
             "total": info["total"]
         }
         if "keyword" in ui: embeds[id].update({"keyword": info["keyword"]})
+        elif "rkeyword" in ui: embeds[id].update({"rkeyword": info["keyword"]})
 
 class PreviousPage(Button):
     def __init__(self, id: int, disabled):
@@ -444,7 +470,8 @@ class PreviousPage(Button):
         if ui["page"] != 0:
             ui["page"] -= 1
 
-        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"], ui["page"])
+        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"], 0, ui["page"])
+        elif "rkeyword" in ui: embed, view, info = generate_resultlist(id, ui["rkeyword"], 1, ui["page"])
         else: embed, view, info = generate_blacklist(id, ui["page"])
 
         try: await ui["msg"].edit(embed=embed, view=view)
@@ -457,6 +484,7 @@ class PreviousPage(Button):
             "total": info["total"]
         }
         if "keyword" in ui: embeds[id].update({"keyword": info["keyword"]})
+        elif "rkeyword" in ui: embeds[id].update({"rkeyword": info["keyword"]})
 
 def get_page_options(page: int, total: int, surround: int):
     options = []
@@ -509,7 +537,8 @@ class Pages(Select):
 
         ui["page"] = int(self.values[0])
 
-        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"], ui["page"])
+        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"], 0, ui["page"])
+        elif "rkeyword" in ui: embed, view, info = generate_resultlist(id, ui["rkeyword"], 1, ui["page"])
         else: embed, view, info = generate_blacklist(id, ui["page"])
 
         try: await ui["msg"].edit(embed=embed, view=view)
@@ -522,3 +551,4 @@ class Pages(Select):
             "total": info["total"]
         }
         if "keyword" in ui: embeds[id].update({"keyword": info["keyword"]})
+        elif "rkeyword" in ui: embeds[id].update({"rkeyword": info["keyword"]})

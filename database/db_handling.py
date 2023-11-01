@@ -124,4 +124,10 @@ class NewAnalysisConnection:
             FROM messages WHERE message LIKE ? GROUP BY player_name''', (f"%{keyword}%",)).fetchall()
         except sqlite3.Error as err: return on_error(f"searchBy:{keyword}", err)
     
+    def searchRecentBy(self, keyword: str):
+        try: return self.conn.cursor().execute('''SELECT player_name, player_id,
+            COUNT(*) as message_sum, MAX(timestamp) as timestamp
+            FROM messages WHERE message LIKE ? GROUP BY player_name''', (f"%{keyword}%",)).fetchall()
+        except sqlite3.Error as err: return on_error(f"searchRecentBy:{keyword}", err)
+    
     # TODO: Analysis commands go here
