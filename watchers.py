@@ -245,7 +245,9 @@ class Lobby_Watcher:
             except (ConnectionAbortedError, ConnectionResetError, OSError):
                 self.disconnect(inner_call=True, reason="Network unreachable")
         except (SystemExit): raise err
-        except: self.log.error("Unhandled Error: "+self.log_fmt(traceback.format_exc()))
+        except: 
+            self.log.error("Unhandled Error: "+self.log_fmt(traceback.format_exc()))
+            self.disconnect(inner_call=True, reason=str(err))
         
 
     def __on_open(self, ws):
