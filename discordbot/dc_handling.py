@@ -256,6 +256,21 @@ def init_bot(watchers):
             file.write(" ".join(map(str, notif_channels)))
 
         await reply(ctx, f"```diff\n{msg}```")
+    
+    @client.hybrid_command()
+    async def search(ctx: Context, keyword: str):
+        embed, view, info = generate_resultlist(ctx.author.id, keyword)
+        msg = await reply(ctx, embed=embed, view=view)
+
+        if ctx.author.id in embeds and embeds[ctx.author.id]["msg"]:
+            await embeds[ctx.author.id]["msg"].delete()
+        embeds[ctx.author.id] = {
+            "msg": msg,
+            "page": info["page"],
+            "total": info["total"],
+            "keyword": info["keyword"]
+        }
+        
 
 
     # Return new discord bot object
@@ -265,24 +280,23 @@ def init_bot(watchers):
 
 
 embeds = {}
-TARGETS_PER_EMBED = 5
+THINGS_PER_EMBED = 5
 
 def generate_blacklist(user_id: int, page:int=None):
     blacklist_targets = blacklist_db.dump_targets()
-    total_pages = math.ceil(len(blacklist_targets)/TARGETS_PER_EMBED)
+    total_pages = math.ceil(len(blacklist_targets)/THINGS_PER_EMBED)
 
     embed = Embed(
         title=f"Blacklist ({len(blacklist_targets)})",
         description="Here are all the targeted players",
         color=None)
 
-    view = View()
-    view.timeout = None
+    view = View(timeout=None)
 
     if (not page or page+1 > total_pages): page = 0
     
-    for i in range(TARGETS_PER_EMBED):
-        num = i+(page*TARGETS_PER_EMBED)
+    for i in range(THINGS_PER_EMBED):
+        num = i+(page*THINGS_PER_EMBED)
         if num >= len(blacklist_targets): break
 
         target = blacklist_targets[num]
@@ -301,9 +315,45 @@ def generate_blacklist(user_id: int, page:int=None):
 
     return embed, view, {
         "page": page,
-        "total": total_pages
-    }
+        "total": total_pages}
 
+def generate_resultlist(user_id: int, keyword, page:int=None):
+    result = sorted(analysis_conn.searchBy(keyword),
+                    key=lambda data: data["message_sum"], reverse=True)
+    total_pages = math.ceil(len(result)/THINGS_PER_EMBED)
+
+    embed = Embed(
+        title=f"Search Result",
+        description=f"Here is the result that searched by `{keyword}`",
+        color=None)
+
+    view = View(timeout=None)
+
+    if (not page or page+1 > total_pages): page = 0
+
+    for i in range(THINGS_PER_EMBED):
+        num = i+(page*THINGS_PER_EMBED)
+        if num >= len(result): break
+        data = result[num]
+        embed.add_field(name="", value=(
+            f"``{num}.`` **"+data["player_name"]+
+            " (["+str(data["player_id"])+f"](https://eu.slay.one:3000/user/"+str(data["player_id"])+"))"
+            f"** has said `{keyword}` "+
+            str(data["message_sum"])+" times"), inline=False)
+    
+    if total_pages == 0:
+        embed.add_field(name="", value=f"Couldn't found anyone has said `{keyword}`")
+    embed.set_footer(text=f"Page {page+1 if total_pages != 0 else 0}/{total_pages}")
+
+    view.add_item(PreviousPage(user_id, True if page == 0 else False))
+    view.add_item(NextPage(user_id, True if page == total_pages-1 else False))
+    view.add_item(RefreshPage(user_id))
+    view.add_item(Pages(user_id, page, total_pages))
+
+    return embed, view, {
+        "page": page,
+        "total": total_pages,
+        "keyword": keyword}
 
 # ==================================================================================================
 #                                 Discord Interactions handling
@@ -325,7 +375,8 @@ class RefreshPage(Button):
             return
         ui = embeds[id]
 
-        embed, view, info = generate_blacklist(id)
+        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"])
+        else: embed, view, info = generate_blacklist(id)
 
         try: await ui["msg"].edit(embed=embed, view=view)
         except: pass
@@ -336,6 +387,7 @@ class RefreshPage(Button):
             "page": info["page"],
             "total": info["total"]
         }
+        if "keyword" in ui: embeds[id].update({"keyword": info["keyword"]})
 
 class NextPage(Button):
     def __init__(self, id, disabled):
@@ -358,7 +410,8 @@ class NextPage(Button):
         if ui["page"]+1 != ui["total"]:
             ui["page"] += 1
 
-        embed, view, info = generate_blacklist(id, ui["page"])
+        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"], ui["page"])
+        else: embed, view, info = generate_blacklist(id, ui["page"])
 
         try: await ui["msg"].edit(embed=embed, view=view)
         except: pass
@@ -369,6 +422,7 @@ class NextPage(Button):
             "page": info["page"],
             "total": info["total"]
         }
+        if "keyword" in ui: embeds[id].update({"keyword": info["keyword"]})
 
 class PreviousPage(Button):
     def __init__(self, id: int, disabled):
@@ -390,7 +444,8 @@ class PreviousPage(Button):
         if ui["page"] != 0:
             ui["page"] -= 1
 
-        embed, view, info = generate_blacklist(id, ui["page"])
+        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"], ui["page"])
+        else: embed, view, info = generate_blacklist(id, ui["page"])
 
         try: await ui["msg"].edit(embed=embed, view=view)
         except: pass
@@ -401,6 +456,7 @@ class PreviousPage(Button):
             "page": info["page"],
             "total": info["total"]
         }
+        if "keyword" in ui: embeds[id].update({"keyword": info["keyword"]})
 
 def get_page_options(page: int, total: int, surround: int):
     options = []
@@ -453,7 +509,8 @@ class Pages(Select):
 
         ui["page"] = int(self.values[0])
 
-        embed, view, info = generate_blacklist(id, ui["page"])
+        if "keyword" in ui: embed, view, info = generate_resultlist(id, ui["keyword"], ui["page"])
+        else: embed, view, info = generate_blacklist(id, ui["page"])
 
         try: await ui["msg"].edit(embed=embed, view=view)
         except: pass
@@ -464,3 +521,4 @@ class Pages(Select):
             "page": info["page"],
             "total": info["total"]
         }
+        if "keyword" in ui: embeds[id].update({"keyword": info["keyword"]})

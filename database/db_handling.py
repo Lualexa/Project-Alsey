@@ -116,7 +116,12 @@ class NewBlacklistConnection:
 # ==================================================================================
 class NewAnalysisConnection:
     def __init__(self) -> None:
-        self.conn = sqlite3.connect("database/db/alsey.blacklist.db")
+        self.conn = sqlite3.connect("database/db/alsey.data.db")
         self.conn.row_factory = dict_factory
+    
+    def searchBy(self, keyword: str):
+        try: return self.conn.cursor().execute('''SELECT player_name, player_id, COUNT(*) as message_sum
+            FROM messages WHERE message LIKE ? GROUP BY player_name''', (f"%{keyword}%",)).fetchall()
+        except sqlite3.Error as err: return on_error(f"searchBy:{keyword}", err)
     
     # TODO: Analysis commands go here
