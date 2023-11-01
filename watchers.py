@@ -20,7 +20,7 @@ blacklist_notifs = Queue(maxsize=20)
 
 # Lobby client header
 lobby_client_header = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/118.0",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36",
     "Accept": "*/*", "Accept-Language": "en-US,en;q=0.5", "Accept-Encoding": "gzip, deflate, br",
     "Origin": "https://slay.one", "DNT": "1", "Pragma": "no-cache", "Cache-Control": "no-cache"
 }
@@ -226,8 +226,8 @@ class Lobby_Watcher:
         # Handle packets in order of common to uncommon
         pkt = pkt.split("$") 
         if pkt[0] == "upd": # UPDATE
-            if (tick := int(pkt[1])) < 0 and tick > -10 and not self.has_players():
-                self.timeout = 5
+            if (tick := int(pkt[1])) < 0 and not self.has_players():
+                self.timeout = 10
                 self.disconnect(inner_call=True, reason="No players")
             elif tick % 50 == self.__timing: self.__ws.send("ping")
         elif pkt[0] == "chat": # CHAT
@@ -240,12 +240,13 @@ class Lobby_Watcher:
             del self.players[pkt[1]]
 
     def __on_error(self, ws, err):
-        if type(err) == SystemExit: raise err
-        if type(err) == websocket.WebSocketConnectionClosedException: pass
-        if err_type == ConnectionResetError or err_type == OSError:
-            self.log.error(self.log_fmt("Network unreachable ... disconnecting"))
-        else: self.log.error(self.log_fmt(traceback.format_exc()))
-        self.disconnect(inner_call=True, reason=str(err))
+        try:
+            try: raise err
+            except (ConnectionAbortedError, ConnectionResetError, OSError):
+                self.disconnect(inner_call=True, reason="Network unreachable")
+        except (SystemExit): raise err
+        except: self.log.error("Unhandled Error: "+self.log_fmt(traceback.format_exc()))
+        
 
     def __on_open(self, ws):
         with self.__lock: self.connected = True
