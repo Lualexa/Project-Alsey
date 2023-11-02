@@ -18,3 +18,5 @@ CREATE TABLE IF NOT EXISTS messages (
     timestamp INTEGER NOT NULL DEFAULT (cast(strftime('%s','now') as int)),
     FOREIGN KEY(lobby) REFERENCES lobbies(id) ON DELETE RESTRICT
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS lobby_ids ON lobbies(id);
