@@ -9,21 +9,28 @@ from database import db_handling
 import packets
 
 
-# Slay.one servers
-regions = ("EU", "NA", "AS")
-servers = ("54.37.204.175","51.79.86.227","51.79.251.73")
-def init_watchers(): return [Server_Watcher(i) for i in range(len(servers))]
-
-# Blacklisted notification queue
-# https://docs.python.org/3/library/queue.html (its short documentation)
-blacklist_notifs = Queue(maxsize=20)
-
 # Lobby client header
 lobby_client_header = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36",
     "Accept": "*/*", "Accept-Language": "en-US,en;q=0.5", "Accept-Encoding": "gzip, deflate, br",
     "Origin": "https://slay.one", "DNT": "1", "Pragma": "no-cache", "Cache-Control": "no-cache"
 }
+
+# Slay.one servers
+regions = ("EU", "NA", "AS")
+servers = ("54.37.204.175","51.79.86.227","51.79.251.73")
+
+# Generate initial watcher classes
+def init_watchers(): return [Server_Watcher(i) for i in range(len(servers))]
+
+# Set default websocket timeout (VERY IMPORTANT)
+def set_global_timeout(t): 
+    websocket.setdefaulttimeout(t)
+    return websocket.getdefaulttimeout()
+
+# Blacklisted notification queue
+blacklist_notifs = Queue(maxsize=20)
+
 
 
 
@@ -108,13 +115,18 @@ class Server_Watcher:
         with self.__lock: self.pkt_buffer.append(pkt)
 
     def __on_error(self, ws, err):
-        err_type = type(err)
-        if type(err) == SystemExit: raise err
-        if type(err) == websocket.WebSocketConnectionClosedException: pass
-        if err_type == ConnectionResetError or err_type == OSError:
-            self.log.error("Network unreachable ... disconnecting")
-        else: self.log.error(traceback.format_exc())
-        self.disconnect(inner_call=True, reason=str(err))
+        try: raise err
+        except (SystemExit): raise err
+        except (ConnectionAbortedError, ConnectionResetError, OSError):
+            self.disconnect(inner_call=True, reason="Network unreachable")
+        except (websocket.WebSocketTimeoutException) as err:
+            self.disconnect(inner_call=True, reason="Connecting timed out")
+        except (websocket.WebSocketException) as err:
+            self.log.error(f"Websocket Exception: {traceback.format_exc()}")
+            self.disconnect(inner_call=True, reason="Websocket error")
+        except: 
+            self.log.error(f"Unhandled Error: {traceback.format_exc()}")
+            self.disconnect(inner_call=True, reason=str(err))
 
     def __on_open(self, ws):
         with self.__lock: self.connected = True
@@ -138,7 +150,7 @@ class Lobby_Watcher:
         self.server = server
         self.game_id = game_id
         self.connected = False
-        self.timeout = 0
+        self.term_timeout = 0
 
         # Lobby info
         self.players = {}
@@ -227,7 +239,7 @@ class Lobby_Watcher:
         pkt = pkt.split("$") 
         if pkt[0] == "upd": # UPDATE
             if (tick := int(pkt[1])) < 0 and not self.has_players():
-                self.timeout = 10
+                self.term_timeout = 10
                 self.disconnect(inner_call=True, reason="No players")
             elif tick % 50 == self.__timing: self.__ws.send("ping")
         elif pkt[0] == "chat": # CHAT
@@ -240,16 +252,19 @@ class Lobby_Watcher:
             del self.players[pkt[1]]
 
     def __on_error(self, ws, err):
-        try:
-            try: raise err
-            except (ConnectionAbortedError, ConnectionResetError, OSError):
-                self.disconnect(inner_call=True, reason="Network unreachable")
+        try: raise err
         except (SystemExit): raise err
+        except (ConnectionAbortedError, ConnectionResetError, OSError):
+            self.disconnect(inner_call=True, reason="Network unreachable")
+        except (websocket.WebSocketTimeoutException) as err:
+            self.disconnect(inner_call=True, reason="Connecting timed out")
+        except (websocket.WebSocketException) as err:
+            self.log.error(f"Websocket Exception: {self.log_fmt(traceback.format_exc())}")
+            self.disconnect(inner_call=True, reason="Websocket error")
         except: 
-            self.log.error("Unhandled Error: "+self.log_fmt(traceback.format_exc()))
+            self.log.error(f"Unhandled Error: {self.log_fmt(traceback.format_exc())}")
             self.disconnect(inner_call=True, reason=str(err))
         
-
     def __on_open(self, ws):
         with self.__lock: self.connected = True
         self.send(f"join-game${self.game_id}")

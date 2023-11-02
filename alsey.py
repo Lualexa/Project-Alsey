@@ -1,6 +1,6 @@
 import time, logging, traceback, argparse, threading
 
-from watchers import init_watchers, blacklist_notifs
+from watchers import init_watchers, set_global_timeout, blacklist_notifs
 from discordbot import dc_handling as dc
 from database import db_handling as db
 
@@ -46,6 +46,9 @@ def main(args):
         else: threading.Thread(target=discord_bot.run, daemon=True).start()
     else: log.info("[Discord OFF] - Discord bot disabled")
 
+    # Set websocket timeouts
+    log.info(f"Set global socket timeout to {set_global_timeout(5)} secs")
+
     try: # Start the thread controller
         if not args.watcher or args.watcher == "prod":
             watcher_controller(log)
@@ -83,10 +86,10 @@ def watcher_controller(log):
             terminated = []
             for lobby in watcher.lobbies.values():
                 if not lobby.has_joined() or not lobby.connected:
-                    if lobby.timeout < 1:
+                    if lobby.term_timeout < 1:
                         lobby.disconnect("Failed joining lobby" if lobby.connected else None)
                         terminated.append(lobby.game_id)
-                    else: lobby.timeout -= 1
+                    else: lobby.term_timeout -= 1
 
             # Delete terminated lobbies
             for lobby_id in terminated:
