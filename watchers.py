@@ -8,7 +8,6 @@ from queue import Queue
 from database import db_handling
 import packets
 
-
 # Lobby client header
 lobby_client_header = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36",
@@ -153,6 +152,7 @@ class Lobby_Watcher:
         self.term_timeout = 0
 
         # Lobby info
+        self.mode = None
         self.players = {}
 
         # Functionality
@@ -194,12 +194,13 @@ class Lobby_Watcher:
             if not self.blacklist.conn: self.disconnect(inner_call=True, reason="Blacklist conn issues")
         
         self.players = {} # Initialise players
+        self.mode = init["game_type_id"]
         for player in init["players"]:
             pid, user_id = player["in_lobby_id"], id_int(player["user_id"])
             self.players[pid] = (user_id, player["name"], player["clan"])
             # Check if player is in the blacklist
             if is_player(user_id) and self.blacklist.is_target(user_id):
-                blacklist_notifs.put(self.players[pid] + (self.server, self.game_id))
+                blacklist_notifs.put(self.players[pid] + (self.server, self.game_id, self.mode))
     
     # Check if the lobby has fully joined
     def has_joined(self) -> bool:
@@ -247,7 +248,7 @@ class Lobby_Watcher:
         elif pkt[0] == "nP": # NEW PLAYER
             self.players[pkt[1]] = ((player_id:=id_int(pkt[16])), pkt[4], pkt[11])
             if is_player(player_id) and self.blacklist.is_target(player_id):
-                blacklist_notifs.put(self.players[pkt[1]] + (self.server, self.game_id))
+                blacklist_notifs.put(self.players[pkt[1]] + (self.server, self.game_id, self.mode))
         elif pkt[0] == "pL": # PLAYER LEFT
             del self.players[pkt[1]]
 

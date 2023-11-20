@@ -25,6 +25,8 @@ process_start = perf_counter()
 user_API = "https://eu.slay.one:3000/user/"
 ntf_record = {}
 
+# Modes
+modes = ("NULL", "Team Deathmatch", "Capture The Flag", "Infection", "Deathmatch", "Infection")
 
 # Discord client Wrapper
 class discordBot:
@@ -233,8 +235,8 @@ def init_bot(watchers):
         # Build notification embed
         lobby_link = f"https://slay.one/?server={info[3]}&game={info[4]}"
         embed = Embed(title = f"{player_clan+info[1]} joined a lobby", url=user_API+pid,color = None)
-        embed.add_field(name="Lobby Link", value=f"[[ GO HUNT ]]({lobby_link})")
-        embed.add_field(name=f"Info", value=f"lobby - `<{regions[info[3]]}:{info[4]}>`\nplayer - `{pid}`\n")
+        embed.add_field(name="Lobby Link", value=f"[[ GO HUNT ]]({lobby_link})\n`<{regions[info[3]]}:{info[4]}:{info[5]}>`")
+        embed.add_field(name=f"Info", value=f"mode - `{modes[info[5]]}`\nplayer - `{pid}`\n")
 
         # Send out notifications to all registered channels
         for channel in notif_channels: client.loop.create_task(send(channel, embed))
