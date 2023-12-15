@@ -19,7 +19,7 @@ from aiohttp import client_exceptions as aiohttp_errors
 log = logging.getLogger("DISCORD")
 log.setLevel(logging.DEBUG)
 
-from time import perf_counter
+from time import perf_counter, monotonic
 process_start = perf_counter()
 
 user_API = "https://eu.slay.one:3000/user/"
@@ -105,10 +105,16 @@ def init_bot(watchers):
     # Return Alsey's current uptime
     @client.hybrid_command(description="Show Alsey's current uptime")
     async def uptime(ctx: Context):
-        days, rem = divmod(int(perf_counter() - process_start), 86400)
-        hours, rem = divmod(rem, 3600)
-        mins, secs = divmod(rem, 60)
-        await reply(ctx, f"`Uptime:  {days}d:{hours}h:{mins}m:{secs}s`")
+        def fmt_time(secs: int) -> str:
+            def pad(x:int) -> str:
+                return str(x).rjust(2)
+            days, rem = divmod(secs, 86400)
+            hours, rem = divmod(rem, 3600)
+            mins, secs = divmod(rem, 60)
+            return f"{pad(days)}d:{pad(hours)}h:{pad(mins)}m:{pad(secs)}s"
+        await reply(ctx,
+            f"`Server Uptime:  [{fmt_time(int(monotonic()))}]`\n"+
+            f"`Process Uptime: [{fmt_time(int(perf_counter() - process_start))}]`")
     
 
     # Get lobby connection status
