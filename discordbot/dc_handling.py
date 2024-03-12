@@ -37,7 +37,7 @@ class discordBot:
         intent = Intents.default()
         intent.message_content = True
         self.client = Bot(
-            command_prefix = "#",
+            command_prefix = "!",
             help_command = None,
             intents = intent)
     
@@ -287,6 +287,20 @@ def init_bot(watchers):
             "rkeyword": info["keyword"]
         }
 
+    @client.hybrid_command()
+    async def search_player(ctx: Context, playerid: int, keyword: str):
+        embed, view, info = generate_resultlist(ctx.author.id, keyword, 2, playerid=playerid)
+        msg = await reply(ctx, embed=embed, view=view)
+
+        if ctx.author.id in embeds and embeds[ctx.author.id]["msg"]:
+            await embeds[ctx.author.id]["msg"].delete()
+        embeds[ctx.author.id] = {
+            "msg": msg,
+            "page": info["page"],
+            "total": info["total"],
+            "rkeyword": info["keyword"]
+        }
+
     # Return new discord bot object
     return new_bot, target_notify
 
@@ -331,10 +345,10 @@ def generate_blacklist(user_id: int, page:int=None):
         "page": page,
         "total": total_pages}
 
-def generate_resultlist(user_id: int, keyword, mode:int, page:int=None):
+def generate_resultlist(user_id: int, keyword, mode:int, page:int=None, playerid:int=None):
     result = sorted(analysis_conn.searchBy(keyword) if mode == 0
                     else analysis_conn.searchRecentBy(keyword) if mode == 1
-                    else [],
+                    else analysis_conn.searchSpecificBy(playerid, keyword) if mode == 2 else [],
                     key=lambda data: data["message_sum"], reverse=True)
 
     total_pages = math.ceil(len(result)/THINGS_PER_EMBED)
@@ -352,7 +366,7 @@ def generate_resultlist(user_id: int, keyword, mode:int, page:int=None):
         num = i+(page*THINGS_PER_EMBED)
         if num >= len(result): break
         data = result[num]
-        if mode == 0:
+        if mode == 0 or mode == 2:
             embed.add_field(name="", value=(
                 f"``{num}.`` **"+data["player_name"]+
                 " (["+str(data["player_id"])+f"](https://eu.slay.one:3000/user/"+str(data["player_id"])+"))"
@@ -364,6 +378,7 @@ def generate_resultlist(user_id: int, keyword, mode:int, page:int=None):
                 " (["+str(data["player_id"])+f"](https://eu.slay.one:3000/user/"+str(data["player_id"])+"))"
                 f"** said `{keyword}` at "+
                 "<t:"+str(data["timestamp"])+":F> lately"), inline=False)
+            
     
     if total_pages == 0:
         embed.add_field(name="", value=f"Couldn't found anyone has said `{keyword}`")
